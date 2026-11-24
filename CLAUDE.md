@@ -1,0 +1,109 @@
+# book-app
+
+An iOS companion app that shows readers images of the moment they're at in a book they read elsewhere (Kindle, Apple Books, paper). Images use only book context up to the reader's position.
+
+**PRODUCT.md is the spec and the source of truth.** Read the relevant section before changing anything:
+- §6 core experience · §7 books & progress · §8 story canon · §9 personalization
+- §10 generation pipeline · §11 iOS app · §12 backend & data · §13 MVP test & metrics
+
+`docs/ios-guide.md` explains the iOS choices (written for a React developer).
+
+## Principles that apply everywhere
+- **Spoiler-safe on the server.** No endpoint ever returns canon past the allowed cutoff. Never trust the client to filter.
+- **Book text never leaves the server.** The API returns labels, fact values and images, never paragraphs or quotes.
+- **No human review anywhere in the product.** Quality comes from automated self-checks; failures fall back automatically.
+- **Mocks and fakes by default.** The iOS app runs fully on mock services, and the backend runs fully on fake model adapters ($0, deterministic). Real providers are opt-in.
+- **Build in vertical slices** in the order listed in §11 and §12. Each slice runs end to end before the next one starts.
+
+## Repo layout
+```
+ios/            SwiftUI app (XcodeGen project + local Swift packages)
+backend/        Python 3.13 / uv: FastAPI API, workers, pipeline, adapters, eval
+api/openapi.yaml  generated from FastAPI, committed; the iOS client is generated from it
+docker-compose.yml  local dev stack
+docs/           guides
+```
+
+## Commands
+**iOS** (Xcode 26.5, XcodeGen 2.48):
+```bash
+cd ios && xcodegen generate
+xcodebuild -scheme BookApp -destination 'platform=iOS Simulator,name=iPhone 17' build test
+cd ios/Packages/Core && swift test          # one package on its own
+```
+- Adding a package: list it under `packages:` in `ios/project.yml`, add `- package: Name` to the BookApp target's dependencies, and add `- package: Name/NameTests` to the scheme's test targets.
+- When an asset catalog is added to the app, it must contain an `AppIcon` set or the build fails.
+
+**Backend** (run from `backend/`; uv 0.12, Python 3.13):
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check .
+uv run pytest
+uv run python -m app.export_openapi           # regenerate api/openapi.yaml (--check to verify)
+uv run uvicorn app.main:create_app --factory --reload
+```
+- Dev stack from the repo root: `docker compose up --build`, then `curl localhost:8000/healthz`. The Compose project is `bookapp-dev`.
+- Settings are env vars with the `BOOKAPP_` prefix (see `backend/.env.example`).
+- operationIds come from handler names in camelCase (`get_health` → `getHealth`), so renaming a handler changes the API.
+- Product routes go under `/v1`; `/healthz` stays unversioned.
+
+## The loop for every change
+spec slice (PRODUCT.md) → write code → build → tests → run it (Simulator with mocks / local API with fakes) → screenshot or curl → compare with the spec → fix.
+Don't report a change as done until it has been built, tested and run.
+
+## iOS rules (non-negotiable)
+
+**Platform:** iOS 26.0+, iPhone only, portrait. Swift 6 language mode. SwiftUI. No third-party dependencies.
+iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fallback.
+
+**Project**
+- NEVER edit `*.xcodeproj` / `project.pbxproj`. Change `ios/project.yml`, then run `cd ios && xcodegen generate`.
+- New features go in their own package under `ios/Packages/Features/<Name>/` with a test target.
+- Anything used across packages must be `public`. Keep everything else internal.
+
+**Architecture**
+- Views are dumb: render state, forward actions. No networking, SwiftData writes, or Vision calls in views.
+- One `@MainActor @Observable final class <Screen>Model` per screen. Cheap, side-effect-free `init`; start work from `.task`.
+- Services are `Sendable` protocols with Live and Mock implementations, injected via `@Entry` environment values. Debug builds use mocks by default.
+- Map generated OpenAPI types to domain types in `APIClient`. Features never import generated types.
+- Model screen state as enums (`.loading`, `.loaded(T)`, `.failed(String)`), not multiple booleans.
+
+**Modern APIs only**
+- Use `@Observable` (never `ObservableObject`/`@Published`/`@StateObject`/`@ObservedObject`), `@State`, `@Bindable`, `@Environment`.
+- Use `NavigationStack(path:)` + `navigationDestination(for:)` with the `Route` enum. Never `NavigationView`.
+- Use `.task` / `.task(id:)` for async work (never `onAppear { Task {} }`) and `.onChange(of:) { old, new in }` (two parameters).
+- Use Swift Testing (`@Test`, `#expect`) for unit tests. Use XCUITest only for UI flows.
+- Use SwiftData `@Query` for cached lists, and `ContentUnavailableView` for empty/error states.
+- Never use `DispatchQueue`, Combine for new code, `AnyView`, or `GeometryReader` for layout without a written reason.
+
+**Concurrency**
+- UI modules default to MainActor isolation. `Core`/`APIClient` are nonisolated with `Sendable` value types.
+- CPU-heavy work (OCR, image decode, hashing, large JSON) goes in `@concurrent` functions or actors.
+- NEVER silence diagnostics with `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `MainActor.assumeIsolated`, or by lowering strict concurrency. Fix the isolation. If you think an exception is justified, stop and ask.
+- Handle cancellation: `catch is CancellationError` is silent. `AsyncThrowingStream` sets `onTermination` to cancel its task.
+
+**UI quality**
+- Use system controls and Liquid Glass styles (`.glassProminent`, `.glass`). Glass only on floating controls, never on content. No custom backgrounds behind toolbars or sheets.
+- Use text styles only (no fixed sizes), SF Symbols, semantic or asset-catalog colors (no hex in views), and the `DesignSystem` spacing tokens.
+- Every interactive element has an accessibility label. Images have descriptions. Layouts work at AX5 and in dark mode.
+- Animations use springs and respect `accessibilityReduceMotion`. Use haptics via `.sensoryFeedback` only for meaningful events.
+- Use stable `Identifiable` IDs in `ForEach`. Never indices, never `UUID()` in `body`.
+- No formatters, sorting, or image decoding inside `body`.
+
+**Definition of done for any UI change**
+1. `xcodegen generate` (if the spec changed), then `xcodebuild -scheme BookApp -destination 'platform=iOS Simulator,name=iPhone 17' build test` passes with zero new warnings.
+2. `#Preview`s exist for every state in the PRODUCT.md §11 screen table, in light and dark.
+3. Run in the Simulator with mocks, screenshot the changed screen (also at AX5), and compare it to the spec.
+4. `swift format lint --strict --recursive ios/` is clean.
+5. If you're unsure an API exists or what it's called, check Apple's documentation. Don't guess.
+
+## Backend rules
+- All config comes from environment variables (the MVP runs on a laptop and later moves to Cloud Run unchanged; §12).
+- Storage goes through the `Storage` adapter; the database stores object keys, never host paths.
+- Model calls go through the adapters. Never call a provider SDK from routes or workers directly.
+- Changing an API route or schema means regenerating `api/openapi.yaml` in the same change; CI fails if it's stale.
+- Every migration goes through Alembic. Never edit an applied migration.
+- Never run `docker compose down -v` against the production project (`bookapp-prod`).
+
+## Git
+- Commit only when asked. Never commit `.env*` files or secrets.

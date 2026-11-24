@@ -1,0 +1,86 @@
+# XcodeGen spec for the iOS app. The .xcodeproj is generated from this file and gitignored:
+# never edit the .xcodeproj or project.pbxproj. Change this file, then run:
+#   cd ios && xcodegen generate
+name: BookApp
+
+options:
+  bundleIdPrefix: app.bookapp
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.5"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"                 # iPhone only
+    # Swift 6.2 "approachable concurrency": nonisolated async functions run on the
+    # caller's actor unless marked @concurrent; isolated conformances are inferred.
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_STRICT_CONCURRENCY: complete
+    # UI code: everything in the app target is on the main actor unless it opts out.
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic
+
+# Local Swift packages (PRODUCT.md §11 "Project layout"). Each builds and tests on its own.
+# Later slices add APIClient, DesignSystem, Capture and Features/* here.
+packages:
+  Core:
+    path: Packages/Core
+
+targets:
+  BookApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: Core
+    settings:
+      base:
+        PRODUCT_NAME: BookApp
+        PRODUCT_BUNDLE_IDENTIFIER: app.bookapp
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Book App
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        ENABLE_PREVIEWS: YES
+
+  BookAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AppTests
+    dependencies:
+      - target: BookApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.bookapp.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  BookApp:
+    build:
+      targets:
+        BookApp: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - BookAppTests
+        - package: Core/CoreTests
+    profile:
+      config: Release
+    archive:
+      config: Release
