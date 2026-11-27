@@ -1,10 +1,13 @@
 """Application factory. Run with ``uvicorn app.main:create_app --factory``."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
+import db
 from app import routers
 from app.settings import Settings, get_settings
 
@@ -21,11 +24,29 @@ def operation_id(route: APIRoute) -> str:
     return head + "".join(part.capitalize() for part in rest)
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """One connection pool per process: opened lazily on first use, closed on shutdown."""
+    settings: Settings = app.state.settings
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    app.state.db_engine = engine
+    app.state.db_sessions = db.create_session_factory(engine)
+    try:
+        yield
+    finally:
+        await engine.dispose()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=settings.log_level)
 
-    app = FastAPI(title=API_TITLE, version=API_VERSION, generate_unique_id_function=operation_id)
+    app = FastAPI(
+        title=API_TITLE,
+        version=API_VERSION,
+        generate_unique_id_function=operation_id,
+        lifespan=lifespan,
+    )
     app.state.settings = settings
     app.include_router(routers.health.router)
     return app

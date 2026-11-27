@@ -4,15 +4,19 @@ version = "0.1.0"
 description = "Backend for the book companion app: API, workers, pipeline and model adapters."
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
     "fastapi>=0.165.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "pyyaml>=6.0.4",
+    "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn[standard]>=0.54.0",
 ]
 
 [dependency-groups]
 dev = [
+    "anyio>=4.16.0",
     "httpx2>=2.16.2",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
@@ -23,9 +27,10 @@ requires = ["uv_build>=0.12.0,<0.13"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-# Flat layout: each top-level folder from PRODUCT.md §12 "Repo layout" is its own package.
+# Flat layout: each top-level folder from PRODUCT.md §12 "Repo layout" is its own package, plus
+# db (Postgres access shared by app, workers and pipeline). migrations/ is run by Alembic, not imported.
 module-root = ""
-module-name = ["app", "workers", "pipeline", "adapters", "eval"]
+module-name = ["app", "db", "workers", "pipeline", "adapters", "eval"]
 
 [tool.ruff]
 line-length = 100

@@ -1203,7 +1203,7 @@ iPad, landscape, localization, widgets beyond the Capture control, Apple Watch, 
 - Keep it plugged in, with sleep off on power: `sudo pmset -c sleep 0 disksleep 0`. The display can still sleep. Keep the lid open, since a closed lid sleeps without an external display.
 - Docker Desktop starts at login. After a reboot, you log in and everything comes back.
 - Pause automatic macOS updates for the 4 weeks, and install updates by hand at a quiet hour.
-- **Uptime check:** Grafana Synthetic Monitoring (or Sentry uptime) checks `api.<domain>/healthz` every minute and alerts your phone.
+- **Uptime check:** Grafana Synthetic Monitoring (or Sentry uptime) checks `api.<domain>/readyz` every minute and alerts your phone. `/readyz` returns 503 when Postgres is unreachable; `/healthz` only says the process is up (it's the container's liveness check).
 - Don't carry the laptop around during the test. In a bag it sleeps, and the server goes down.
 - **Backups:** a nightly `pg_dump` plus an image sync to somewhere off the laptop (an external drive and a cloud bucket). Restore it once before the test to prove it works.
 - Developing on the same machine is fine at this scale, but never run `docker compose down -v` against `bookapp-prod`.
