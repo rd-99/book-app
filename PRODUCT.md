@@ -45,7 +45,7 @@ The split is **context offline, images in real time.**
 
 - **Offline, once per book, no images:** process and store the *understanding* of the book.
   - Scene and moment segmentation, the canon (facts tagged with where they're revealed), forward-only summaries and the page map.
-  - Per-paragraph **scene-state changes**. From these, a **moment card** can be assembled for *any* paragraph at request time, with no LLM call. A moment card is a structured, cutoff-safe description of who's there, the setting, time of day, lighting, mood, actions and what each character is wearing at that point. See §8.
+  - Per-paragraph **scene-state changes**, folded offline into **versions** of each character, place and item (§8). From these, a **moment card** can be read for *any* paragraph at request time with plain lookups and no LLM call. A moment card is a structured, cutoff-safe description of who's there, the setting, time of day, lighting, mood, actions and what each character is wearing at that point. See §8.
   - This context is maintained over time: re-run when the extraction gets better, or fix it by hand.
 - **Real time, per request, all image generation:**
   - Resolve the position, load the moment card, merge in the user's Look and Style, build the prompt, render, and run the VLM check.
@@ -103,10 +103,11 @@ Ways to say "I'm here":
 2. **Manual:** one of:
    - a page number (needs the edition, see below),
    - a chapter, plus optionally how far into it,
-   - a short phrase typed from the page.
+   - a short phrase typed from the page,
+   - a description of a moment they've already read, in their own words (§7 "Describe a moment").
 
 Rules for resolving the position:
-- **Input → position → beat.** The input resolves to a paragraph `seq`, which is snapped to the visual beat containing it (§7 "Snap to boundaries"). That beat's moment card is what we show.
+- **Input → page → the best moment on it** (revised 2026-11-26). A photo resolves to the paragraphs on that page. Of the visual beats on the page, we show the most picture-worthy one, with the others one tap away (§7 "Snap to boundaries"). The spoiler cutoff is still the bottom of the page.
 - **Confirm before rendering.** Show what we found, e.g. *"Chapter 12 · p. 214 · Elena and Kael at the masquerade."* The user taps to confirm, or picks from 2–3 candidates if the match is ambiguous. This catches wrong guesses before we spend time or money on an image.
 - **Cutoff is the exact point, not the end of the scene.** An image of a moment mid-scene must not show what happens later in that same scene.
 - **Progress follows the user.** The furthest position they've confirmed becomes their progress, which drives the Cast view. Nobody has to update progress separately.
@@ -126,7 +127,7 @@ reading → "what does this look like?" → open app (lands on Capture for the c
 | Screen | Purpose |
 |---|---|
 | **Library** | My books and progress; add a book by searching the licensed catalog |
-| **Capture** (home for the current book) | Camera first, plus "type instead" (page, chapter or phrase). One tap from launching the app. |
+| **Capture** (home for the current book) | Camera first, plus "type instead" (page, chapter, phrase or a description). One tap from launching the app. |
 | **Confirm** | The resolved moment, or a choice of candidates |
 | **Moment** | The image; restyle, tweak a character, regenerate, favorite |
 | **Moments** | A timeline of this book's saved moments, grouped by chapter |
@@ -206,7 +207,7 @@ EPUB
 { "user_id": "...", "book_id": "bk_001", "furthest_seq": 4830, "updated_at": "..." }
 
 // PositionRequest: every "I'm here", kept to improve matching
-{ "input": "photo|phrase|page|chapter", "raw_text": "...", "candidates": [...],
+{ "input": "photo|phrase|page|chapter|describe", "raw_text": "...", "candidates": [...],
   "resolved_seq": 4830, "confidence": 0.97, "confirmed": true }
 ```
 
@@ -219,20 +220,29 @@ EPUB
 | **Typed phrase** (at least 5 words) | Same matching; tolerates typos and missing punctuation | End of the matched phrase's paragraph |
 | **Page number** | Looked up in PageMap, only when `page_source` exists | End of that page (the first seq of the next page, minus 1) |
 | **Chapter + how far** | Chapter picker with real TOC titles, plus Start / Middle / End | The chosen point. Coarse, so it's always confirmed. |
+| **Described in words** (added 2026-11-25) | Meaning-based search over the beats the user has already read. See "Describe a moment" below. | The start of the chosen beat. Always confirmed. |
 
 Notes:
 - **Kindle screenshots:** also read the footer ("Location 2345" or "42%") and use it as a hint to rank candidates.
 - **Two-page spreads:** OCR may read both pages, and the cutoff is the bottom of the right-hand page. This is consistent with the bottom-of-page rule.
 
 #### Snap to boundaries (added 2026-11-24)
-The whole book is preprocessed when it's registered (§8 extraction), so **scene and beat boundaries are already known before any user takes a photo.** Matching uses them. It doesn't need to pin down an exact word, only **which beat the bottom of the page falls in**.
+The whole book is preprocessed when it's registered (§8 extraction), so **scene and beat boundaries are already known before any user takes a photo.** Matching uses them. It doesn't need to pin down an exact word, only **which beats are on the page**.
 
 ```
-OCR text ─► fuzzy match ─► matched paragraphs on the page
-         ─► take the last matched paragraph (bottom of page)
-         ─► snap to the beat that contains it   ◄── the unit we resolve to
-         ─► its scene gives the Confirm card label
+OCR text ─► fuzzy match ─► matched paragraphs on the page (first to last)
+         ─► the beats that overlap those paragraphs = the moments on this page
+         ─► default = the beat with the highest picture score (§8)   ◄── what we offer to draw
+         ─► the other beats on the page = one-tap alternatives
+         ─► cutoff and progress = the last matched paragraph (bottom of page)
 ```
+
+**Why not simply the bottom of the page** (revised 2026-11-26): a page holds about 10 paragraphs and 3–5 beats in the first test book. The last beat is often the talk *after* the kiss, the entrance or the blow, and the reader who photographs the page usually wants the event itself.
+- Each beat carries a **picture score** from 0 to 3, written at ingestion (§8).
+- **The default is the highest-scoring beat on the page.** On a tie, the later beat wins, because it's closer to where the reader is.
+- **The Confirm card shows the default and lists the other moments on the page** in reading order, each with its one-line label. Picking another one is a single tap.
+- **Spoiler safety is unchanged.** Every beat on the page starts at or before the bottom of the page, and each card is built only from text up to that beat's first paragraph.
+- **Measure:** how often users pick a different moment on the page. A high rate means the picture score needs tuning.
 
 Why this helps:
 - **More robust.** OCR noise, a few missing lines or slight edition differences don't matter as long as the match lands in the right beat. A beat usually spans several paragraphs (§8).
@@ -242,7 +252,8 @@ Why this helps:
 
 Rules:
 - **Snap to the beat, never to the end of the scene.** A scene can run 10+ pages, and snapping to its end would show what the user hasn't read yet (§6: the cutoff is the exact point).
-- **A page that crosses a scene break** resolves to the beat at the bottom of the page, which is the later scene, consistent with the bottom-of-page rule. The Confirm card can offer "or the previous scene" as a one-tap alternative.
+- **A page that crosses a scene break** has beats from both scenes among its moments. The default is still the highest-scoring one, and the Confirm card labels each with its scene.
+- **A typed phrase** resolves to the single beat containing that phrase, with no alternatives, since the reader pointed at an exact line.
 - **Coarse inputs** (chapter + Start/Middle/End, or a page number) also snap to the nearest beat start at or before that point. That way they never round *forward* into unread text.
 - `furthest_seq` records the **last paragraph of the matched page**, not the end of the beat. This keeps progress exact for the Cast view.
 
@@ -252,6 +263,29 @@ Rules:
 - **Low:** "That doesn't look like *&lt;title&gt;*." Offer a retake or manual entry.
 
 **Privacy:** the photo never leaves the phone. Only the recognized text is sent, and the image is discarded after OCR.
+
+#### Describe a moment (added 2026-11-25)
+A reader can type "the scene where they dance at the masquerade" instead of photographing a page. This is the only place the system uses embeddings (vectors that capture meaning), and they are an **index over the beats, never the stored state** (§8).
+
+```
+typed text ─► try the phrase match first (it may be a line from the page)
+           ─► no strong match? treat it as a description:
+                embed the text
+                search this book's beats WHERE first_seq ≤ furthest_seq
+                rank by meaning + by keywords, merged
+           ─► group the hits by scene
+           ─► top 3 scenes, each with its best-matching beat ─► Confirm card (candidates)
+```
+
+- **What is searched:** each beat's `search_text` (§8), which is its brief with names filled in plus the place and scene label. One embedding per beat, stored in Postgres with `pgvector`.
+- **Spoiler rule:** the search covers only beats that start at or before the user's `furthest_seq`. The filter runs in SQL before ranking, so unread beats can never be returned or even scored.
+- **It never moves progress forward.** A description always resolves to something already read. With no progress yet, the app asks for a page first.
+- **Hybrid ranking:** meaning (embedding distance) and keywords (Postgres full-text search) are merged with reciprocal rank fusion. Keywords matter for names like "Kael", which embeddings handle poorly.
+- **Names the user knows:** before searching, names in the query are expanded with the aliases that user has already seen revealed. So "when Kael first walks in" also matches a chapter 1 beat whose text says "the stranger", but only for a user who is past the reveal.
+- **Always confirmed, never speculative.** Results are shown as candidates, and rendering waits for the tap (§10).
+- **Nothing found:** "I couldn't find that in what you've read so far. Try a photo of the page."
+- **Grouped by scene:** "the scene where they dance" matches many beats of one scene. Showing three beats from the same scene would be useless, so each scene appears once, with its best-matching beat and its other high-scoring beats one tap away.
+- **Scale:** 1,000–2,000 beats per book, so an exact scan filtered by book takes milliseconds. No approximate index is needed in v1.
 
 ### Progress
 - `furthest_seq` moves forward automatically on each confirmed request.
@@ -274,12 +308,16 @@ For each test book, collect about 50 inputs:
 - two-page spreads
 - typed phrases with typos
 - page numbers
+- about 20 typed descriptions of moments ("the scene where…"), each labeled with the expected beat
 
 Each input is labeled with its expected `seq`.
 
 Targets:
 - **≥ 95%** of clear photos resolve correctly on the first try.
 - **< 1 s** from server match to response.
+- **≥ 80%** of descriptions have the right scene in the top 3 (a starting target, tuned on the test books).
+- **≥ 80%** of test pages get the expected default moment (about 10 labeled pages per book).
+- **0** description results past the given `furthest_seq`, in every test.
 
 Every matching change runs against this suite. That makes it a natural, checkable task for the agentic workflow.
 
@@ -336,10 +374,106 @@ Every fact must carry a **short supporting quote**, which code checks against th
 - **Relation:** e.g. Elena is Kael's rival, later his betrothed. Used for poses and closeness in scenes and for Cast bios.
 - **Description:** what places, items and creatures look like, e.g. "the throne room has black glass windows".
 
-### Scene state and moment cards
-**Offline**, each paragraph gets a small *change record* for the current scene: who enters or leaves, location changes, time of day or weather changes, outfit and state changes, and what's happening in this paragraph.
+### Scene state: versions and moment cards (revised 2026-11-25)
+**The idea:** every character, place and item has a chain of immutable **versions**, like commits. A new version is written only when something lasting about it changes. A beat where nothing changes simply points at the last version.
 
-**At request time**, the moment card for position `P` is assembled by applying every change from the start of the scene up to `P`, plus the facts with `revealed_at ≤ P`. It's deterministic, takes milliseconds, and is exact to the paragraph.
+**Offline:**
+1. Pass B writes a small *change event* for each paragraph: who enters or leaves, location changes, time of day or weather changes, outfit and state changes, and what's happening. It also lists who **acts, speaks or is directly seen** in that paragraph. Each is quote-checked.
+   - **Only what is physically happening in the current scene becomes an event.** A figure of speech ("her eyes were daggers"), a memory, something imagined, or a story told in dialogue produces no event. This one rule replaces any finer labeling.
+2. Code (no LLM) folds those events, in reading order, into versions and beats.
+
+**At request time,** the moment card for position `P` is read with lookups: `P` → its beat → the beat's row plus the versions it points to. There is no folding, no model call and no search. It takes milliseconds and is deterministic.
+
+```jsonc
+// EntityVersion: everything the picture needs about one entity from `from_seq` onward
+{ "id": "ch_elena@v7", "entity": "ch_elena", "parent": "ch_elena@v6",
+  "from_seq": 4790,
+  "changed":  { "outfit": "silver mask, midnight-blue gown" },
+  "resolved": { "eyes": "green", "hair": "black, loose",
+                "outfit": "silver mask, midnight-blue gown",
+                "state": ["bandaged left hand"] },
+  "sources":  { "eyes": "book", "hair": "default", "outfit": "book" },
+  "expires":  { "outfit": "day_change" },
+  "evidence": "c12.p002", "canon_version": 3 }
+
+// Beat: the unit a request resolves to
+{ "id": "c12.b11", "scene": "c12.s2", "first_seq": 4814, "last_seq": 4817,
+  "place": "pl_ballroom@v2",
+  "time": { "of_day": "night", "weather": null, "season": "winter" },
+  "lighting": "candlelit, chandeliers", "mood": "tense, flirtatious",
+  "cast": [
+    { "version": "ch_elena@v7", "role": "focal", "pose": "turning away", "expression": "guarded" },
+    { "version": "ch_kael@v4",  "role": "focal", "pose": "reaching for her wrist" },
+    { "version": "ch_mara@v2",  "role": "background" } ],
+  "action": "Kael stops Elena from leaving the dance floor",
+  "picture_score": 3,
+  "shot_hint": "medium two-shot", "flashback": false,
+  "brief": "{ch_kael} catches {ch_elena}'s wrist as she turns to leave the dance floor of {pl_ballroom}, candlelit, at night.",
+  "search_text": "...", "embedding": [ ... ] }
+```
+
+**What goes where** depends on how long a change lasts:
+| Lasts | Examples | Stored on |
+|---|---|---|
+| One beat | Pose, expression, the action | The beat |
+| Until the day changes or time jumps | Outfit, something held, wet or dirty clothes | The version, with an `expires` rule |
+| Until the book changes it | A scar, an injury, a haircut, a newly revealed trait | The version |
+
+- **A newly revealed trait is also a new version.** When chapter 2 reveals green eyes, `ch_elena` gets a version whose `resolved.eyes` switches from the default to the book's value. So a version is spoiler-safe by construction: it contains only what was known at `from_seq`.
+- **An outfit survives a scene change within the same day.** Moving from the ballroom to the balcony keeps the gown. It expires when the book moves to another day or jumps in time ("the next morning", "two months later").
+- **When an outfit expires** and the book doesn't say what replaces it, the next version gets a context default ("travel leathers, on the road"), marked `default` in `sources`. The default is written from facts up to that scene's start. Without this, a character would wear the ball gown for the next 200 pages.
+- **Places and items version the same way,** e.g. the ballroom after the fire.
+- **Facts and events are still stored.** Facts (above) keep the quotes that the Cast view, the "Differs from the book" note and the self-checks need. Events are the audit trail behind each version, and "This looks wrong" reports point at them.
+- **Reference sheets follow lasting changes to face and body** (a scar, a haircut), because those change the resolved Look hash (§9). An outfit change doesn't need a new sheet.
+
+**Cast roles** (added 2026-11-26). Entrances and exits are rarely stated, so each cast member on a beat gets a role, computed by the fold from who acts, speaks or is seen:
+| Role | Meaning | In the picture (§10) |
+|---|---|---|
+| `focal` | Acts or speaks in this beat | Always, prominent |
+| `present` | Seen within the last few beats of this scene (start with 6, tune it) | Yes, placed sensibly |
+| `background` | Still in the scene, but not seen for longer than that | May be left out of frame |
+
+A scene change clears the cast. An explicit exit removes someone at once.
+
+**Picture score** (added 2026-11-26). Pass B gives each beat a score for how much there is to see. §7 uses it to choose the default moment on a page.
+| Score | Meaning | Example |
+|---|---|---|
+| 0 | Nothing new to see | A thought continuing mid-conversation |
+| 1 | A standing picture | Two people talking at a table |
+| 2 | A clear visible action | She crosses the room and opens the window |
+| 3 | A moment a reader would want to see | A first kiss, an entrance, a blow landing, a reveal |
+
+**People the book hasn't named yet** (added 2026-11-26). "The stranger" or "the masked man" gets no reference sheet. They're drawn only from what the text has said about them and are otherwise kept indistinct: hooded, turned away, in shadow.
+- This matches what the reader pictures, and it can't give away an identity that's revealed later.
+- When a reveal merges them into a named character (§8 "Entities"), images from before the reveal stay as they are, because they show what was known at that point.
+- Minor unnamed people ("the bartender") are handled the same way.
+
+**First-person narration** (added 2026-11-26). Many romance novels are told as "I", often alternating between two narrators by chapter. The first test book does exactly this, and its chapter titles are only the narrator's name.
+- Pass A sets `Chapter.narrator` to an entity, or to none for third-person chapters. It uses the chapter heading and the pronouns, and the choice is quote-checked where the book names the narrator.
+- "I", "me" and "my" in that chapter resolve to the narrator's entity.
+- **The camera stays outside.** The narrator is drawn in the frame like anyone else, not as an unseen viewpoint.
+- A narrator rarely describes themself. Their looks mostly come from the *other* narrator's chapters, and until then from defaults.
+- When chapter titles are only names, labels add the number: "Ch 7 · Ava".
+
+**The brief** is one or two plain sentences describing what is visible in the beat, with entity IDs as slots. It's written offline from the beat's **structured record** (cast, roles, poses, action, place, time), never from the raw chapter text, so it can't carry anything from later in the chapter. **It never mentions appearance** (hair, eyes, clothing): those come from the versions and the user's Look at request time, so a brief can't contradict an edited Look. It has two uses:
+- the starting point for the prompt director (§10)
+- the text behind "Describe a moment" search (§7): `search_text` is the brief with the slots filled by the names revealed at that beat, plus the place and the scene label. Its embedding is computed once at ingestion.
+
+**Size.** Structured state is small, so there's no need to compress it into vectors:
+| What | Rough count per 110,000-word book | Rough size |
+|---|---|---|
+| Facts | ~3,000 | ~1 MB |
+| Change events | ~8,000 | ~2 MB |
+| Versions | 20–60 per main character; a few hundred in all | < 1 MB |
+| Beats | 1,000–2,000 (about 1,100 estimated for the first test book) | ~1–2 MB |
+| Beat embeddings | One per beat × 768 numbers, stored as half-precision | ~2–3 MB |
+
+Measure these on the test books.
+
+**Why versions and not vectors as the state:**
+- A vector can't be read back into "green eyes, bandaged left hand", and the image model needs those words.
+- A vector can't be cut at the reader's position. A version has `from_seq`, so one comparison keeps spoilers out.
+- Similarity search is approximate. A lookup by ID is exact and repeatable, which the render cache (§10) depends on.
 
 #### Visual beats: a paragraph is not a moment
 Many paragraphs change nothing you could *see*: dialogue, inner thoughts, backstory, description of feelings. Others change the picture with every line, as in fast action. So Pass B tags each paragraph with how it changes the picture:
@@ -350,13 +484,14 @@ Many paragraphs change nothing you could *see*: dialogue, inner thoughts, backst
 | `same_beat` | Nothing visible changes. Dialogue, thoughts, exposition. | "'You shouldn't be here,' she said." |
 
 - A **visual beat** is a run of paragraphs that starts with a `new_beat` paragraph and continues through the `same_beat` paragraphs after it.
-- **The moment card belongs to the beat, not the paragraph.** A request at any paragraph in the beat gets the same card.
+- **The moment card belongs to the beat, not the paragraph.** A request at any paragraph in the beat gets the same card. The card is the beat row joined with the `resolved` state of the versions it points to (example below).
 - **It's still spoiler-safe.** The card is built only from paragraphs up to the beat's first paragraph. By definition, the rest of the beat changes nothing visible, so it can't add anything later.
 - The card's visual fields (pose, action, expression, lighting) are written in a **controlled vocabulary**: short, normalized phrases from fixed lists where possible, free text only when needed. That keeps cards stable and comparable (see §10 cache).
 - **Expected ratio:** about one beat for every 2–4 paragraphs in dialogue-heavy romance, closer to 1:1 in action scenes. Measure this on the test book.
+  - First test book, measured 2026-11-26: 3,398 paragraphs, about 10 per page, and 48% of them contain dialogue. That suggests 3–5 beats per page and about 1,100 beats in all.
 
 ```jsonc
-// Moment card for the beat containing P = c12.p034 (beat c12.b11 starts at c12.p031)
+// Moment card (the joined view) for the beat containing P = c12.p034
 { "beat": "c12.b11", "scene": "c12.s2", "chapter": "c12",
   "place": { "id": "pl_ballroom", "description": [...] },
   "time": { "of_day": "night", "weather": null, "season": "winter" },
@@ -382,26 +517,37 @@ Many paragraphs change nothing you could *see*: dialogue, inner thoughts, backst
 ### Defaults when the book is silent
 - **After extraction, find the gaps.** For each main or supporting character, list the visual traits the book never states (hair, eyes, skin, build, face shape, typical outfit), and likewise for important places, items and creatures.
 - **An LLM fills each gap with a default.** The defaults must fit the genre, the setting and the facts that *are* known (e.g. siblings resemble each other; a desert people dress for the desert). Official art is used as a reference when available.
-- **Defaults never take hints from later chapters.** The LLM sees only facts revealed by the end of chapter 1. That prevents a silent "default" from foreshadowing a later reveal.
+- **Defaults never take hints from later text.** For lasting traits (hair, eyes, build), the LLM sees only facts revealed by the end of chapter 1. For a day's default outfit or a place's default description, it sees facts up to that scene's start. That prevents a silent "default" from foreshadowing a later reveal.
 - **Facts override defaults.** If the book reveals the trait later, the real fact takes over from that point on.
+- **Defaults are most of the picture** (added 2026-11-26). In the first test book only about 1.5% of paragraphs describe appearance and about 2.6% mention clothing (rough keyword counts). Everything else in an image is our guess, so defaults get as much extraction effort as facts:
+  - **A default outfit per character per day,** fitting the place and occasion ("black-tie gala" → evening wear), written from facts up to that scene's start.
+  - **A default description per recurring place:** what kind of room it is, its era and its light.
+- **Late reveals are measured, not backfilled.** If the book states a trait only in chapter 15, the default stands until then and the book's value takes over from there. We never show a trait before the reader has reached it. Log the **late-reveal rate** per book: the share of main-character visual traits first stated after 10% of the book. In the first test book the leads are described within the first 6%.
 - **The Look editor (§4) shows the source of each trait:** "From the book (ch. 2)", "Our guess" or "Your edit".
 
 ### Extraction pipeline (offline, forward-only)
 ```
-for each chapter in order:
-  for each window (~1 page of paragraphs, plus carried-over state):
-     Pass A  entities + aliases + facts (each with a quote)    → verify quotes
-     Pass B  per-paragraph scene-state changes + action line + beat tag (new_beat / same_beat)
-  chapter end:
-     Pass C  scene boundaries + spoiler-safe one-liners
-     Pass D  chapter summary (forward-only) + bio snapshots
+for each chapter in order (one call per pass, with state carried over from earlier chapters):
+     Pass A  narrator + entities + aliases + facts (each with a quote)   → verify quotes
+     Pass B  per-paragraph change events + who acts/speaks + beat tag + picture score
+     fold    (code, no LLM) events → entity versions, beats, cast roles
+     Pass C  scene boundaries; one-liners + beat briefs, written from the structured beats only
+     Pass D  chapter summary (forward-only) + bio snapshots + default outfits for the day
 after the full book:
-  Pass E  defaults for gaps (using only facts revealed by the end of chapter 1)
+  Pass E  defaults for lasting traits never stated (using only facts revealed by the end of chapter 1)
+  embed   one embedding per beat's search_text (for "Describe a moment", §7)
   Pass F  extraction self-checks → canon ready, or re-run the failing passes
 ```
-- The model only ever sees text up to the end of the current window, plus summaries and canon from earlier.
-- Lookahead is therefore never more than about one page, which matches the bottom-of-page cutoff decided in §7.
-- Pass B outputs are also quote-checked, so state changes are pinned to the right paragraph.
+**A chapter at a time** (revised 2026-11-26; it was a page at a time).
+- **Why:** the first test book's chapters average about 2,100 words, so a whole chapter fits in one call. That is 44 calls per pass instead of about 335, and pronouns and "who is in the room" resolve much better with the whole chapter in view.
+- **Long chapters** (over about 6,000 words) are split at scene breaks.
+- **Carried between chapters:** the entity list with aliases, each entity's latest version, and the earlier chapter summaries.
+- The model never sees text from later chapters.
+
+**Why this is still spoiler-safe,** even though the model sees the whole chapter while extracting its first page:
+1. **Every fact and event is pinned to its paragraph by the quote check.** Code sets `revealed_at` from where the quote sits, not from what the model claims.
+2. **Reader-visible text is never written from the raw chapter.** Briefs, one-liners and search text are generated from the structured beats and the versions valid at that point (Pass C), in calls that don't include the chapter text.
+3. **An event may only name an entity by an alias already revealed at that paragraph.** The "No time travel" check enforces it.
 
 ### Extraction self-checks
 These check **our own AI output**, not the book. The book text is published and correct as-is. What can be wrong is the canon our models extracted from it: a missed reveal, a wrong merge, a hallucinated fact.
@@ -416,9 +562,12 @@ These check **our own AI output**, not the book. The book text is published and 
 | **Coverage** | Every paragraph belongs to exactly one scene; every scene has a place and a cast |
 | **Consistency** | Conflicting trait values (eyes green, then blue) are flagged, then resolved by a second LLM pass that decides whether it's a real change (magic, a disguise) or an extraction error |
 | **Entity sanity** | Duplicate characters (two entities with overlapping names and scenes), and characters with no scenes |
+| **Version chain** | Every version a beat points to has `from_seq` ≤ the beat's `first_seq`; an expired outfit never carries past a day change or time jump; every version's `resolved` equals its parent plus `changed` |
+| **In-scene only** | A second model re-reads a sample of events against their quotes and flags any that describe a figure of speech, a memory or something imagined. Flagged events are dropped. |
+| **Narrator** | Every first-person chapter has a narrator entity, and no event in it leaves "I" unresolved |
 | **Spoiler suite** | Hand-written assertions per test book: at position X, fact Y or alias Z must **not** be visible |
 
-**In-app feedback:** a "This looks wrong" action on any image or Cast fact files a report against the specific fact or change record. Reports feed the next re-extraction.
+**In-app feedback:** a "This looks wrong" action on any image or Cast fact files a report against the specific fact or change event. Reports feed the next re-extraction.
 
 ### Versioning
 - Each extraction run produces a new `canon_version` per book.
@@ -435,6 +584,11 @@ For each test book:
 - **Alias reveals:** checks that each alias appears only from its reveal point.
 - **Spoiler assertions:** as in the self-checks table.
 - **Moment card checks:** about 20 moment cards checked against expected `present`, `place` and `time`.
+- **Version checks:** for 3 main characters, the expected list of versions (what changed, and where), including one outfit that must expire.
+- **Fold is deterministic:** the same events always produce the same versions and beats.
+- **Non-events:** about 10 sentences per book (metaphors, memories, imagined scenes) that must produce no event.
+- **Narrator and roles:** the expected narrator for every chapter, and expected cast roles for about 10 beats.
+- **Picture score:** about 10 pages with the expected default moment (§7).
 
 Every change to an extraction prompt or model runs against this suite.
 
@@ -616,7 +770,7 @@ These match the canon fact attributes (§8), so the book, the defaults and the u
 | Latency target | **About 10–15 s from confirm to image, with live steps shown** ("Setting the scene… Drawing Elena…"). If the user goes back to reading, a **push notification** says when it's ready. |
 | Hosting | **Hosted APIs first**: proprietary models and hosted open-weight models, all behind one adapter interface. Self-host the busiest paths later, when volume justifies it. |
 | VLM check | **Show first, check after.** The image appears as soon as it's rendered. A VLM checks it in the background, and if it fails, a fixed version is **quietly swapped in**. |
-| Characters per image | **No limit.** Every character present uses their reference sheet. Above the model's reference limit, or when features blend, per-character fix-up passes run (below). |
+| Characters per image | **No limit on the characters active in the moment** (revised 2026-11-26). Every `focal` and `present` character (§8 cast roles) is drawn from their reference sheet. `background` characters may be left out of frame. Above the model's reference limit, or when features blend, per-character fix-up passes run (below). |
 | Consistency method | **Multi-reference image models** (reference sheets passed as input images). No per-character training, so any combination of checked edits works instantly. |
 | Pre-warming | **Default reference sheets only**: main and supporting characters, times the preset styles, generated at ingestion. No pre-rendered scenes, since users can pick any paragraph. |
 | Human review | None (§8). |
@@ -650,7 +804,7 @@ These match the canon fact attributes (§8), so the book, the defaults and the u
 | **Confirm → image** | **~10–15 s** typical; longer for big group scenes or a first-time Look |
 | VLM check + any swap | After display, ~2–4 s check, ~10 s if a re-render is needed |
 
-**Speculative start:** for a **high-confidence** match, rendering begins while the Confirm card is still showing. If the user picks a different candidate, that work is thrown away. Medium-confidence matches wait for the tap.
+**Speculative start:** for a **high-confidence** match, rendering of the page's default moment (§7) begins while the Confirm card is still showing. If the user picks a different candidate or another moment on the page, that work is thrown away. Medium-confidence matches wait for the tap.
 
 **Steps on screen:** each step reports progress to the app ("Setting the scene", "Drawing Elena", "Drawing Kael", "Adding the candlelight…"). That makes 15 s feel like progress rather than waiting.
 
@@ -664,6 +818,7 @@ All models sit behind adapters. Names are **candidates to compare in the bake-of
 | Prompt director | Request time | Small, fast LLM | Fast-tier LLMs |
 | Reference sheets + scene render | Request time | **Multi-reference image model** with editing | Proprietary: Google Gemini image models, OpenAI image models, ByteDance Seedream. Hosted open-weight: FLUX family (Kontext / FLUX.2), Qwen-Image-Edit. |
 | VLM check | After display | Vision-language model | Small or medium VLMs |
+| Embeddings (§7 "Describe a moment") | Offline per beat; one call per description search | Text embedding model | Hosted embedding APIs. The fake adapter returns a deterministic vector from a hash. |
 
 **Adapter interface** (one per provider):
 ```
@@ -684,9 +839,26 @@ A **router** picks the primary model for each role and falls back to a second pr
 - In the Look editor, the portrait preview *is* the face sheet. Editing a Look and generating the sheet are the same step.
 - Key: `(entity, resolved Look hash, style)` (§9). Default-Look sheets are shared by all users and pre-warmed.
 
+### Assembling the prompt (added 2026-11-26)
+Two ways to turn a moment card into a prompt are compared in the bake-off. **A is tried first.**
+
+| | A. Assembled by code | B. Written by the director |
+|---|---|---|
+| How | The beat's brief (§8) plus fixed blocks filled from the versions, the user's Looks, the Style and the Tweaks | A small LLM writes the whole prompt for each request |
+| Speed | No model call: saves about 1–2 s | ~1–2 s |
+| Repeatable | Yes: the same inputs always give the same prompt | No |
+| Flexible | Less. The director is still called when a Tweak changes the shot ("make it a wide shot") or a provider refuses. | More |
+
+**Rules for the assembled prompt:**
+- **Order by priority, and cut from the bottom when it's too long:** focal action, identity, pose and expression, outfit, place, props.
+- **One block per character, with a position** (left, right, foreground, background). Mixing two characters' traits in one sentence is how hair colors get swapped.
+- **Say what each reference image is for.** The full-body sheet shows a default outfit that may differ from the scene's. So: "Image 1 is Elena: face and hair only; clothing from the text." If the outfits differ, only the face sheet is sent.
+- **Cast roles decide who is in frame** (§8): `focal` first, then `present`; `background` only for a wide or group shot.
+- **People not yet named get no reference** and are described as indistinct (§8).
+
 ### The prompt director
 - **Input:**
-  - the moment card (§8)
+  - the moment card (§8), including the beat's brief as the starting description
   - each present character's resolved traits
   - the resolved Tweaks
   - the Style prompt
@@ -699,15 +871,15 @@ A **router** picks the primary model for each role and falls back to a second pr
 - If a provider refuses, the director rephrases the prompt once. If it refuses again, the router falls back to a second provider.
 
 ### Many characters (no limit)
-1. All present characters with sheets get references, up to the model's `max_refs`.
-2. The director still composes for focus. The characters in the action are prominent, and the others are placed sensibly, but nobody is dropped.
+1. All `focal` and `present` characters with sheets get references, `focal` first, up to the model's `max_refs`.
+2. The composition is built for focus. The `focal` characters are prominent and the `present` ones are placed sensibly. `background` characters (§8) may be left out of frame; they are included for a wide or group shot.
 3. **Fix-up passes:** if the scene has more characters than `max_refs`, or the VLM check reports blended features, region edits run for each character in turn ("make this person match Image 1"). They run asynchronously, like the VLM check, and are swapped in when done.
 4. The steps on screen show the extra work ("Drawing 3 more…"). Expect group scenes to go past the 15 s target, and measure how far.
 
 ### The VLM check (after display)
 | Check | Against |
 |---|---|
-| Identity, per character | Their reference sheet |
+| Identity, per character | Their reference sheet (skipped for people not yet named, who have none) |
 | Key traits | Resolved traits (hair, eyes, marks, outfit) |
 | Scene | The moment card's place, time, lighting and action |
 | Cast count | Who should be present |
@@ -797,6 +969,7 @@ The cache is a **cost saver for repeats, not the main latency strategy.** That j
   - a creature
   - a night Tweak
 - **Candidates:** every candidate image model runs on the full set.
+- **Prompt assembly:** the top image models also run with both ways of assembling the prompt (A and B above), on the same moments.
 - **Scoring:** each candidate is scored on:
   - identity consistency across 5 moments
   - trait adherence
@@ -885,8 +1058,8 @@ book-app/
 |---|---|---|
 | **Library** | My books with progress; a search bar for the catalog | Empty (first run), search results, no results |
 | **Book home** | Cover, progress ("Ch 12 · p. 214"), a big **Capture** button, recent Moments, the Cast strip | Fresh book, in progress |
-| **Capture** | Live scanner (auto-capture), shutter fallback, "Use a screenshot", "Type instead" (page, chapter or phrase) | Scanning, text detected, captured, offline, camera denied |
-| **Confirm** (sheet) | Beat card: "Ch 12 · The masquerade · Kael stops her leaving"; candidates when medium confidence; "or the previous scene" | High confidence, candidates, low confidence (retake or type) |
+| **Capture** | Live scanner (auto-capture), shutter fallback, "Use a screenshot", "Type instead" (page, chapter, a phrase, or a description of a moment already read) | Scanning, text detected, captured, offline, camera denied |
+| **Confirm** (sheet) | Beat card for the page's default moment: "Ch 12 · The masquerade · Kael stops her leaving"; the other moments on the page as one-tap alternatives; candidates when medium confidence | High confidence, candidates, low confidence (retake or type) |
 | **Moment** | The image, steps while rendering, variants (swipe), Style switcher, Tweak list (checkboxes) + text field + quick chips, a "Differs from the book" note, "This looks wrong" | Rendering steps, done, swapped (crossfade), failed ("try a tweak"), stale ("update to new look") |
 | **Moments** | Timeline grouped by chapter | Empty, list |
 | **Cast** | Characters and creatures known so far (spoiler-safe), portraits | Empty (early in the book), list |
@@ -1085,7 +1258,7 @@ No app update is needed, because the app only knows the domain names.
 ### Data stores
 | Store | What lives there |
 |---|---|
-| **Postgres** | Catalog (Book, Chapter, Paragraph, PageMap), shingle index, canon (Entity, Fact, change records, Beat, Scene, summaries, bios), users and devices, UserBook (progress), PositionRequest, Edit, Look, Style, Render, Report, jobs, cost records |
+| **Postgres** | Catalog (Book, Chapter, Paragraph, PageMap), shingle index, canon (Entity, Fact, change events, EntityVersion, Beat with its `pgvector` embedding, Scene, summaries, bios), users and devices, UserBook (progress), PositionRequest, Edit, Look, Style, Render, Report, jobs, cost records |
 | **Object storage (private)** | Original EPUBs, extraction artifacts per canon version |
 | **Object storage + CDN (images)** | Renders and reference sheets, at **content-addressed, unguessable paths** (`/img/<render_key>.webp`), so identical renders share one file and the CDN caches it forever. Several sizes are served: thumbnail, screen and full. |
 
@@ -1099,7 +1272,7 @@ All under `/v1`, JSON, with bearer-token auth.
 |---|---|
 | Account | `POST /devices` (creates the anonymous account, returns a token) · `DELETE /me` (delete my data) · `POST /push-tokens` · `POST /live-activity-tokens` |
 | Catalog and library | `GET /catalog?q=` · `GET /library` · `POST /library` (add a book) · `PATCH /library/{book}` (edit progress, set style override) |
-| Locate | `POST /books/{book}/locate` `{input: photo\|phrase\|page\|chapter, text, footer_hint}` → candidate beats `{beat, label, page, confidence}`, plus `speculative_render_id` when confidence is high (§10) |
+| Locate | `POST /books/{book}/locate` `{input: photo\|phrase\|page\|chapter\|describe, text, footer_hint}` → candidate beats `{beat, label, page, confidence, alternatives[]}` (the other moments on the page), plus `speculative_render_id` when confidence is high (§10) |
 | Renders | `POST /renders` `{book, beat, style, tweak_edit_ids}` → `{render_id, status}` (instant if cached) · `GET /renders/{id}` · `GET /renders/{id}/events` (SSE steps) · `POST /renders/{id}/regenerate` · `POST /renders/{id}/update-look` |
 | Moments | `GET /books/{book}/moments` · `PATCH /moments/{id}` (favorite, chosen variant) |
 | Cast | `GET /books/{book}/cast` (filtered on the server by the user's `furthest_seq`) · `GET /books/{book}/cast/{entity}` |
@@ -1114,7 +1287,7 @@ All under `/v1`, JSON, with bearer-token auth.
 - The client never sends a cutoff that the server trusts.
 
 ### Real-time flow on the server
-1. **`locate`** matches the text, snaps to a beat and returns candidates. On high confidence it also **enqueues a speculative render job**.
+1. **`locate`** matches the text, finds the beats on the page, picks the default by picture score (§7) and returns it with the alternatives. On high confidence it also **enqueues a speculative render job**.
 2. **`POST /renders`** confirms a job, either the speculative one or a new one. If `render_key` is already in the cache, it returns `done` straight away.
 3. **A render worker** claims the job (`SKIP LOCKED`). It runs §10's steps, and after each one it writes a step row and calls `NOTIFY render_<id>`.
 4. **The API's SSE handler** `LISTEN`s and forwards each step to the app. If the app has gone to the background, the **push sender** updates the Live Activity, then sends the final notification.
@@ -1191,6 +1364,7 @@ book-app/
 | Queue | A small in-house Postgres queue module (`SKIP LOCKED` + `LISTEN/NOTIFY`), or a maintained library if it fits |
 | EPUB | `ebooklib` + `lxml`/BeautifulSoup for XHTML |
 | Fuzzy matching | `rapidfuzz` |
+| Description search | `pgvector` (half-precision vectors) + Postgres full-text search, merged with reciprocal rank fusion. The Postgres image must include `pgvector`, in dev and in production. |
 | Tests | `pytest`, a Postgres in a container per test run, fake adapters |
 | Lint and format | `ruff`, plus `mypy` or `pyright` for types |
 
@@ -1198,7 +1372,8 @@ book-app/
 1. Skeleton: FastAPI, Postgres, migrations, docker-compose, fake adapters, `openapi.yaml` generation, CI
 2. Ingestion: EPUB parsing → paragraphs, page map, shingle index (§7), the `ingest add` CLI
 3. `locate` + snap to beats, with the §7 test set
-4. Canon pipeline Passes A–F (§8) + its test suite
+4. Canon pipeline Passes A–F (§8), the fold into versions and beats, and its test suite
+   - then "Describe a moment" search (§7): beat embeddings, hybrid ranking, the description test set
 5. Renders: queue, workers, SSE, the render cache, fake image adapter end to end
 6. Edits/Looks: parse, resolve, reference sheets (§9)
 7. Real model adapters + the bake-off (§10)
@@ -1226,6 +1401,7 @@ book-app/
 3. **Does the image feel like *their* version of the book?** This covers consistency, Looks and Styles.
 
 ### Test catalog
+- **First test file** (looked at 2026-11-26): a contemporary romance, 92,000 words in 44 chapters, told in the first person by two alternating narrators. It is an EPUB 2 file with no page list, so page-number input won't work for it. It exercises narrator handling and sparse description, but no creatures or magic, so the catalog still needs romantasy titles.
 - **3 popular, recent romantasy titles** with different shapes, so the pipeline gets tested on more than one kind of book:
   - one that is mostly the two leads (the common case)
   - one with a big cast and group scenes
@@ -1284,7 +1460,7 @@ The check-in is sent as a message with no link into the app, so it doesn't count
 **Definitions:**
 - **Activated tester:** has seen at least one finished image.
 - **Reading day:** a calendar day, in the tester's time zone, with at least one confirmed request.
-- **Moment right on the first try:** the user confirms the first card shown without picking another candidate, *and* doesn't move progress back or report "wrong moment" for that request.
+- **Moment right on the first try:** the user confirms the first card shown without picking another *match candidate*, *and* doesn't move progress back or report "wrong moment" for that request. Picking another moment on the same page is not a matching failure; it's counted separately (below).
 
 **North star:**
 | Metric | Target |
@@ -1300,6 +1476,7 @@ With about 20 testers, 40% is about 8 people. Treat this number as a strong sign
 | Activation | Median time from first launch to first image | ≤ 60 s |
 | Matching | Moment right on the first try (in real use) | ≥ 85% (the lab target on clear photos is 95%) |
 | Matching | Requests that end at "low confidence" | Watch it |
+| Matching | Requests where the user picks a different moment on the page than the default | Watch it (high means the picture score needs tuning) |
 | Speed | Confirm → image, p50 / p95 | ≤ 15 s / ≤ 20 s |
 | Quality | Images swapped after the VLM check | Watch it (high means the first render is weak) |
 | Quality | "This looks wrong" reports per 100 images, by reason | Watch it |
