@@ -9,7 +9,9 @@ again, so it leaves nothing behind. Tests that don't use these fixtures never to
 """
 
 import asyncio
+import ipaddress
 import os
+import socket
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
@@ -28,6 +30,47 @@ SETTINGS_ENV_PREFIX = "BOOKAPP_"
 # Read once at import, before the per-test fixture below clears BOOKAPP_* variables.
 TEST_DATABASE_URL = os.environ.get("BOOKAPP_TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class NetworkAccessError(RuntimeError):
+    """Raised when a test tries to reach anything but this machine."""
+
+
+def _is_local(address: object) -> bool:
+    if isinstance(address, str | bytes):  # AF_UNIX socket path
+        return True
+    host = address[0] if isinstance(address, tuple) else address
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(str(host).split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False  # a hostname other than localhost
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_network() -> Iterator[None]:
+    """Tests never reach the network: only loopback (the test Postgres) and Unix sockets."""
+    real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
+
+    def guard(address: object) -> None:
+        if not _is_local(address):
+            msg = f"Tests must not use the network (tried to connect to {address!r})"
+            raise NetworkAccessError(msg)
+
+    def connect(self: socket.socket, address: object) -> None:
+        guard(address)
+        real_connect(self, address)
+
+    def connect_ex(self: socket.socket, address: object) -> int:
+        guard(address)
+        return real_connect_ex(self, address)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(socket.socket, "connect", connect)
+        patch.setattr(socket.socket, "connect_ex", connect_ex)
+        yield
 
 
 @pytest.fixture(autouse=True)
