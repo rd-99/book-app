@@ -6,9 +6,10 @@ same container runs on the laptop (Docker Compose) and later on Cloud Run unchan
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The dev Postgres from docker-compose.yml, reached from the host.
@@ -22,6 +23,11 @@ class Environment(StrEnum):
     PRODUCTION = "production"
 
 
+class ModelAdapters(StrEnum):
+    FAKE = "fake"  # deterministic, offline, $0 (PRODUCT.md §12 "Environments")
+    REAL = "real"  # hosted providers; opt-in
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BOOKAPP_", frozen=True, extra="ignore")
 
@@ -29,12 +35,24 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Secret, so it never shows up in logs or reprs. Use .get_secret_value() to read it.
     database_url: SecretStr = SecretStr(LOCAL_DATABASE_URL)
+    model_adapters: ModelAdapters = ModelAdapters.FAKE
+    # Recorded fake-LLM fixtures (book-derived, so kept outside the repo), searched first.
+    fake_fixtures_dir: Path | None = None
+    # Per model call; past it the router falls back (PRODUCT.md §10).
+    model_timeout_s: float = Field(default=30.0, gt=0)
 
     @model_validator(mode="after")
     def _deployed_envs_set_their_database(self) -> Self:
         deployed = self.env in {Environment.STAGING, Environment.PRODUCTION}
         if deployed and "database_url" not in self.model_fields_set:
             msg = f"BOOKAPP_DATABASE_URL must be set when BOOKAPP_ENV={self.env}"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _real_adapters_not_built_yet(self) -> Self:
+        if self.model_adapters is ModelAdapters.REAL:
+            msg = "BOOKAPP_MODEL_ADAPTERS=real isn't available yet: real adapters arrive in RUT-14"
             raise ValueError(msg)
         return self
 
