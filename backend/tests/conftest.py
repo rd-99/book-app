@@ -24,7 +24,18 @@ import db
 
 DEFAULT_TEST_DATABASE_URL = "postgresql+asyncpg://bookapp:bookapp@localhost:5432/bookapp_test"
 TEST_DATABASE_SUFFIX = "_test"
+SETTINGS_ENV_PREFIX = "BOOKAPP_"
+# Read once at import, before the per-test fixture below clears BOOKAPP_* variables.
+TEST_DATABASE_URL = os.environ.get("BOOKAPP_TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests see only the settings they pass in, never BOOKAPP_* from the shell or CI."""
+    for name in list(os.environ):
+        if name.startswith(SETTINGS_ENV_PREFIX):
+            monkeypatch.delenv(name)
 
 
 @pytest.fixture(scope="session")
@@ -72,7 +83,7 @@ def _alembic(url: str) -> Config:
 @pytest.fixture(scope="session")
 def database_url() -> Iterator[str]:
     """URL of a freshly migrated test database. Dropped at the end of the run."""
-    url = os.environ.get("BOOKAPP_TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
+    url = TEST_DATABASE_URL
     admin_dsn, name = _admin_dsn(url)
     asyncio.run(_recreate(admin_dsn, name, create=True))
 
