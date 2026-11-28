@@ -44,6 +44,7 @@ uv run uvicorn app.main:create_app --factory --reload
 ```
 - pytest drops and recreates `bookapp_test` on that Postgres each run (`BOOKAPP_TEST_DATABASE_URL` overrides it; the name must end in `_test`). Use the `db_session` fixture: each test's work is rolled back.
 - Migrations: `uv run alembic upgrade head`, `uv run alembic revision --autogenerate -m "..."`. Compose runs `upgrade head` in a one-off `migrate` service before the API starts.
+- CI (`.github/workflows/backend.yml`) runs exactly these checks plus `alembic check` (models match migrations) and a Docker image build, on every PR. Checks `backend` and `backend-image` are required on `main`.
 - Dev stack from the repo root: `docker compose up --build`, then `curl localhost:8000/healthz` (liveness) and `curl localhost:8000/readyz` (Postgres reachable). The Compose project is `bookapp-dev`.
 - Settings are env vars with the `BOOKAPP_` prefix (see `backend/.env.example`).
 - operationIds come from handler names in camelCase (`get_health` → `getHealth`), so renaming a handler changes the API.
