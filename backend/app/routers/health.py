@@ -31,7 +31,7 @@ class Readiness(BaseModel):
 
 @router.get("/healthz")
 async def get_health() -> Health:
-    """Report that the API process is up (liveness)."""
+    """Report that the API process is up (liveness probe)."""
     return Health(status="ok")
 
 
