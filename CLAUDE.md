@@ -103,6 +103,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 ## Backend rules
 - All config comes from environment variables (the MVP runs on a laptop and later moves to Cloud Run unchanged; §12).
 - Storage goes through the `Storage` adapter; the database stores object keys, never host paths.
+- All text comparison (book, OCR, typed) goes through `pipeline.normalize`. Clients send OCR text with its line breaks intact, or line-end hyphens can't be rejoined. Changing the rules means bumping `NORMALIZATION_VERSION`.
 - Model calls go through the adapters. Never call a provider SDK from routes or workers directly.
 - Changing an API route or schema means regenerating `api/openapi.yaml` in the same change; CI fails if it's stale.
 - Every migration goes through Alembic. Never edit an applied migration.
