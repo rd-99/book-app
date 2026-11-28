@@ -11,7 +11,7 @@ import db
 from app import routers
 from app.settings import Settings, get_settings
 
-API_TITLE = "Book App API"
+API_TITLE   =   "Book App API"
 API_VERSION = "0.1.0"
 
 
