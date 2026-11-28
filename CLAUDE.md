@@ -38,11 +38,13 @@ cd ios/Packages/Core && swift test          # one package on its own
 ```bash
 uv sync
 uv run ruff check . && uv run ruff format --check .
-uv run pytest
+uv run pytest                                  # needs Postgres: docker compose up -d db
 uv run python -m app.export_openapi           # regenerate api/openapi.yaml (--check to verify)
 uv run uvicorn app.main:create_app --factory --reload
 ```
-- Dev stack from the repo root: `docker compose up --build`, then `curl localhost:8000/healthz`. The Compose project is `bookapp-dev`.
+- pytest drops and recreates `bookapp_test` on that Postgres each run (`BOOKAPP_TEST_DATABASE_URL` overrides it; the name must end in `_test`). Use the `db_session` fixture: each test's work is rolled back.
+- Migrations: `uv run alembic upgrade head`, `uv run alembic revision --autogenerate -m "..."`. Compose runs `upgrade head` in a one-off `migrate` service before the API starts.
+- Dev stack from the repo root: `docker compose up --build`, then `curl localhost:8000/healthz` (liveness) and `curl localhost:8000/readyz` (Postgres reachable). The Compose project is `bookapp-dev`.
 - Settings are env vars with the `BOOKAPP_` prefix (see `backend/.env.example`).
 - operationIds come from handler names in camelCase (`get_health` → `getHealth`), so renaming a handler changes the API.
 - Product routes go under `/v1`; `/healthz` stays unversioned.

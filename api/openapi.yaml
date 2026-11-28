@@ -9,7 +9,7 @@ paths:
       tags:
       - ops
       summary: Get Health
-      description: Report that the API process is up.
+      description: Report that the API process is up (liveness).
       operationId: getHealth
       responses:
         '200':
@@ -18,6 +18,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /readyz:
+    get:
+      tags:
+      - ops
+      summary: Get Readiness
+      description: 'Report whether the API can serve requests: 200 when Postgres answers, 503 when not.'
+      operationId: getReadiness
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
 components:
   schemas:
     Health:
@@ -30,3 +50,22 @@ components:
       required:
       - status
       title: Health
+    Readiness:
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - unavailable
+          title: Status
+        database:
+          type: string
+          enum:
+          - ok
+          - unreachable
+          title: Database
+      type: object
+      required:
+      - status
+      - database
+      title: Readiness

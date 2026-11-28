@@ -2,9 +2,19 @@
 # project name bookapp-prod) with its own volumes and ports; see PRODUCT.md §12.
 name: bookapp-dev
 
+x-backend: &backend
+  build: ./backend
+  image: bookapp-backend:dev
+  environment:
+    BOOKAPP_ENV: local
+    BOOKAPP_LOG_LEVEL: INFO
+    BOOKAPP_DATABASE_URL: postgresql+asyncpg://bookapp:bookapp@db:5432/bookapp
+
 services:
   db:
-    image: postgres:18
+    # Postgres 18 + pgvector, pinned. Keep the Debian release (trixie) the same as the volume was
+    # created with: a different glibc changes collation order and corrupts text indexes.
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     environment:
       POSTGRES_USER: bookapp
       POSTGRES_PASSWORD: bookapp
@@ -19,16 +29,24 @@ services:
       timeout: 3s
       retries: 30
 
+  # One-off: applies Alembic migrations, then exits. The API starts only after it succeeds.
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
-    build: ./backend
-    environment:
-      BOOKAPP_ENV: local
-      BOOKAPP_LOG_LEVEL: INFO
+    <<: *backend
     ports:
       - "${BOOKAPP_API_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

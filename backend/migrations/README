@@ -1,0 +1,8 @@
+Alembic migrations (PRODUCT.md §12). Run from backend/:
+
+    uv run alembic upgrade head                     # apply
+    uv run alembic revision --autogenerate -m "..."  # new migration from model changes
+    uv run alembic downgrade -1                     # undo the last one
+
+The database comes from BOOKAPP_DATABASE_URL. Never edit a migration that has been applied
+anywhere; add a new one.
