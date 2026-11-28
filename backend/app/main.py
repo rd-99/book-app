@@ -1,3 +1,4 @@
+import os
 """Application factory. Run with ``uvicorn app.main:create_app --factory``."""
 
 import logging
