@@ -179,6 +179,14 @@ EPUB
    page coverage, scene-break count
 ```
 
+**Parser rules** (added 2026-11-29, from three test files: a Vellum romance, a Gutenberg verse edition and an Internet Archive scan):
+- **Chapters come from TOC entries, not files.** Each entry starts a chapter at its anchor, so one file can hold several chapters. A file with no TOC entry continues the chapter before it. With no TOC, the book's top-level headings start chapters.
+- **Where the story starts and ends.** It starts at the first chapter-like section; front matter before it is dropped. It ends at the first back-matter section after that (acknowledgements, "about the author", "also by"), at a teaser title ("Sneak peek", "Excerpt"), or where chapter numbering restarts at 1 without a new part or an epilogue (a teaser of another book). Sections tagged as matter with `epub:type`/`role` or an OPF landmark are dropped wherever they are. Every exclusion is listed in the self-check report with its reason.
+- **A blank line ends a paragraph.** Two or more `<br>` in a row split a block, so verse written as one `<p>` per canto becomes its verse paragraphs.
+- **IDs:** `c{chapter}.p{nnn}`, both 1-based; `seq` is global and starts at 1, so `furthest_seq = 0` means nothing read yet. The same file always gives the same IDs.
+- **Pages:** a print page maps to the paragraph it starts in, so the page before ends one paragraph earlier (it never includes a paragraph the page only starts). `page_source` comes from the EPUB's `dc:source` or `pageBreakSource`, or "Print edition" when the EPUB has a page list but doesn't say which.
+- **Self-check failures** (the book must not be ingested): no chapters found, under 1,000 words of story, or no paragraph structure (median paragraph over 250 words). OCR scans with one block per page fail here; use a clean EPUB of the same book instead.
+
 **Text normalization.** The same normalization runs on book text, OCR text and typed text, so they compare cleanly:
 - curly quotes and apostrophes → straight
 - ligatures (ﬁ, ﬂ) → plain letters
@@ -1362,7 +1370,7 @@ book-app/
 | API | FastAPI + Pydantic v2; SSE via `StreamingResponse` |
 | DB access | SQLAlchemy 2 (async) + Alembic migrations |
 | Queue | A small in-house Postgres queue module (`SKIP LOCKED` + `LISTEN/NOTIFY`), or a maintained library if it fits |
-| EPUB | `ebooklib` + `lxml`/BeautifulSoup for XHTML |
+| EPUB | Standard-library `zipfile` + `lxml` (entities, DTDs and network off; XHTML that isn't valid XML falls back to lxml's HTML parser) |
 | Fuzzy matching | `rapidfuzz` |
 | Description search | `pgvector` (half-precision vectors) + Postgres full-text search, merged with reciprocal rank fusion. The Postgres image must include `pgvector`, in dev and in production. |
 | Tests | `pytest`, a Postgres in a container per test run, fake adapters |
