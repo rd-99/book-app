@@ -22,7 +22,7 @@ dist/
 # Local object storage and data dirs
 .data/
 backend/.data/
-storage/
+/storage/
 
 # Xcode
 xcuserdata/

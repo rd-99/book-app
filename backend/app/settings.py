@@ -28,6 +28,10 @@ class ModelAdapters(StrEnum):
     REAL = "real"  # hosted providers; opt-in
 
 
+class StorageBackend(StrEnum):
+    LOCAL = "local"  # a directory on this machine (the laptop during the MVP test, §12)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BOOKAPP_", frozen=True, extra="ignore")
 
@@ -40,12 +44,28 @@ class Settings(BaseSettings):
     fake_fixtures_dir: Path | None = None
     # Per model call; past it the router falls back (PRODUCT.md §10).
     model_timeout_s: float = Field(default=30.0, gt=0)
+    # Object storage (PRODUCT.md §12). The database stores object keys, never these paths.
+    storage_backend: StorageBackend = StorageBackend.LOCAL
+    # Root of the local backend; each bucket is a folder under it. Relative paths are resolved
+    # against the working directory, so deployed envs must set an absolute one.
+    storage_local_root: Path = Path(".data/storage")
+
+    @property
+    def deployed(self) -> bool:
+        return self.env in {Environment.STAGING, Environment.PRODUCTION}
 
     @model_validator(mode="after")
     def _deployed_envs_set_their_database(self) -> Self:
-        deployed = self.env in {Environment.STAGING, Environment.PRODUCTION}
-        if deployed and "database_url" not in self.model_fields_set:
+        if self.deployed and "database_url" not in self.model_fields_set:
             msg = f"BOOKAPP_DATABASE_URL must be set when BOOKAPP_ENV={self.env}"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _deployed_envs_set_their_storage(self) -> Self:
+        local = self.storage_backend is StorageBackend.LOCAL
+        if self.deployed and local and not self.storage_local_root.is_absolute():
+            msg = f"BOOKAPP_STORAGE_LOCAL_ROOT must be an absolute path when BOOKAPP_ENV={self.env}"
             raise ValueError(msg)
         return self
 

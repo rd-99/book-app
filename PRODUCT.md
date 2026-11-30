@@ -219,6 +219,8 @@ EPUB
   "resolved_seq": 4830, "confidence": 0.97, "confirmed": true }
 ```
 
+**In Postgres** (added 2026-11-30): Book also keeps `status`, the file's SHA-256, the EPUB's object key, the normalization version and the parser report. Chapter, Paragraph and PageMap rows are keyed by `(book_id, id)` with the parser's IDs.
+
 **Stable IDs.** If a book is re-ingested, for example from a corrected EPUB, keep a mapping from old IDs to new ones. User history and stored renders refer to these IDs.
 
 ### Resolving a position
@@ -1315,6 +1317,13 @@ All under `/v1`, JSON, with bearer-token auth.
 - **When it's done:** the book becomes visible in catalog search only once its canon passes the self-checks (§7).
 - **Re-runs:** `bookapp ingest rerun <book> [--passes B,C]` creates a new `canon_version`. Renders that depended on changed facts become stale (§8).
 - No admin UI in v1. Ingestion status and failures appear in a Grafana dashboard.
+- **What `ingest add` checks** (added 2026-11-30):
+  - A book whose parser self-check fails is not added at all: no rows, no stored file. Its report is printed instead.
+  - The same file twice is refused, matched by its SHA-256.
+  - A second file with an ISBN already in the catalog is also refused. One canonical EPUB per book (§7), so a different file of the same book is a replacement, which goes through the stable-ID mapping.
+  - Rows are written in one transaction. The book is `processing` until its canon passes, then `ready`. `failed` is for canon failures. Before canon extraction exists, `--skip-canon` marks a book `ready`, in local and test only.
+  - The original EPUB goes to the private bucket at `epubs/<sha256>.epub`. The database stores that key, never a host path.
+  - Book IDs are random (`bk_` plus 10 base32 characters), so they don't reveal the catalog's size.
 
 ### Environments
 | Env | What runs | Model adapters |
