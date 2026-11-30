@@ -15,6 +15,9 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 
+[project.scripts]
+bookapp = "app.cli:main"
+
 [dependency-groups]
 dev = [
     "anyio>=4.16.0",
