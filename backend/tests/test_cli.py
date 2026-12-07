@@ -40,7 +40,7 @@ def test_add_prints_the_report_and_refuses_a_second_add(
     settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = write(tmp_path, book_epub("cli", pages=True))
-    assert main(["ingest", "add", path, "--skip-canon"], settings=settings) == 0
+    assert main(["ingest", "add", path], settings=settings) == 0
     out, err = capsys.readouterr()
     assert err == ""
     assert out.startswith("A Test Book by Test Author\n")
@@ -48,20 +48,13 @@ def test_add_prints_the_report_and_refuses_a_second_add(
     assert "  paragraphs    30\n" in out
     assert "  words         1,200\n" in out
     assert "  pages         3, 100% coverage\n" in out
-    assert "as ready (canon skipped). EPUB stored at epubs/" in out
+    assert "as ready. EPUB stored at epubs/" in out
     assert "cli1p0w" not in out  # book text is never printed
 
-    assert main(["ingest", "add", path, "--skip-canon"], settings=settings) == 1
+    assert main(["ingest", "add", path], settings=settings) == 1
     out, err = capsys.readouterr()
     assert out == ""
     assert "not added: this file is already in the catalog as bk_" in err
-
-
-def test_without_skip_canon_the_book_stays_processing(
-    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert main(["ingest", "add", write(tmp_path, book_epub("proc"))], settings=settings) == 0
-    assert "as processing." in capsys.readouterr().out
 
 
 def test_a_failed_self_check_prints_the_problems(
@@ -72,17 +65,6 @@ def test_a_failed_self_check_prints_the_problems(
     out, err = capsys.readouterr()
     assert "  problem: only 2 words of story text\n" in out
     assert "not added: the parser self-check failed" in err
-
-
-def test_skip_canon_is_refused_in_production(
-    database_url: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    production = Settings(
-        env=Environment.PRODUCTION, database_url=database_url, storage_local_root=tmp_path
-    )
-    path = write(tmp_path, book_epub("prod"))
-    assert main(["ingest", "add", path, "--skip-canon"], settings=production) == 1
-    assert "only allowed when BOOKAPP_ENV is local or test" in capsys.readouterr().err
 
 
 def test_a_missing_file_is_a_usage_error(

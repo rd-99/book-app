@@ -28,8 +28,10 @@ from db.base import Base
 
 
 class BookStatus(StrEnum):
+    # The simple path (PRODUCT.md §8) has no canon, so ingestion writes READY straight away.
+    # PROCESSING and FAILED are kept for when canon extraction comes back (DEFERRED.md §8).
     PROCESSING = "processing"  # parsed; canon not ready yet, so hidden from catalog search
-    READY = "ready"  # canon passed its self-checks (or was skipped in local/test)
+    READY = "ready"  # usable: parsed (and, once the canon exists, passed its self-checks)
     FAILED = "failed"  # canon extraction failed
 
 

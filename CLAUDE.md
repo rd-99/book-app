@@ -43,7 +43,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run pytest                                  # needs Postgres: docker compose up -d db
 uv run python -m app.export_openapi           # regenerate api/openapi.yaml (--check to verify)
 uv run uvicorn app.main:create_app --factory --reload
-uv run bookapp ingest add ../Book.epub --skip-canon   # add a book to the local catalog
+uv run bookapp ingest add ../Book.epub   # add a book to the local catalog (ready once parsed)
 ```
 - pytest drops and recreates `bookapp_test` on that Postgres each run (`BOOKAPP_TEST_DATABASE_URL` overrides it; the name must end in `_test`). Use the `db_session` fixture: each test's work is rolled back.
 - Migrations: `uv run alembic upgrade head`, `uv run alembic revision --autogenerate -m "..."`. Compose runs `upgrade head` in a one-off `migrate` service before the API starts.
