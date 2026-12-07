@@ -1,6 +1,6 @@
 """The ``bookapp`` command (PRODUCT.md §12 "Ingestion"): run by you on the server, not by users.
 
-    bookapp ingest add path/to/book.epub [--skip-canon]
+    bookapp ingest add path/to/book.epub
 
 Exit codes: 0 added, 1 refused or failed, 2 bad usage.
 """
@@ -36,7 +36,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
     if not path.is_file():
         _error(f"no such file: {path}")
         return EXIT_USAGE
-    return asyncio.run(_ingest_add(path, settings, skip_canon=args.skip_canon))
+    return asyncio.run(_ingest_add(path, settings))
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -48,15 +48,10 @@ def _parser() -> argparse.ArgumentParser:
         "add", help="store, parse and add an EPUB to the catalog (PRODUCT.md §7)"
     )
     add.add_argument("path", type=Path, help="the EPUB file")
-    add.add_argument(
-        "--skip-canon",
-        action="store_true",
-        help="mark the book ready without canon extraction (local and test only)",
-    )
     return parser
 
 
-async def _ingest_add(path: Path, settings: Settings, *, skip_canon: bool) -> int:
+async def _ingest_add(path: Path, settings: Settings) -> int:
     data = await asyncio.to_thread(path.read_bytes)
     database_url = settings.database_url.get_secret_value()
     engine = db.create_engine(database_url)
@@ -66,8 +61,6 @@ async def _ingest_add(path: Path, settings: Settings, *, skip_canon: bool) -> in
                 data,
                 session=session,
                 storage=build_storage(settings, Bucket.PRIVATE),
-                env=settings.env,
-                skip_canon=skip_canon,
             )
     except IngestRefusedError as error:
         if error.report is not None:
@@ -86,11 +79,10 @@ async def _ingest_add(path: Path, settings: Settings, *, skip_canon: bool) -> in
 
 def _result_lines(result: IngestResult) -> list[str]:
     by = f" by {', '.join(result.authors)}" if result.authors else ""
-    status = f"{result.status} (canon skipped)" if result.status == "ready" else result.status
     return [
         f"{result.title}{by}",
         *_report_lines(result.report),
-        f"Added {result.book_id} as {status}. EPUB stored at {result.epub_key} (private).",
+        f"Added {result.book_id} as {result.status}. EPUB stored at {result.epub_key} (private).",
     ]
 
 

@@ -854,7 +854,7 @@ Skipped for now: speculative jobs, and the VLM check and fix-up follow-up job.
   - A book whose parser self-check fails is not added at all: no rows, no stored file. Its report is printed instead.
   - The same file twice is refused, matched by its SHA-256.
   - A second file with an ISBN already in the catalog is also refused. One canonical EPUB per book (§7), so a different file of the same book is a replacement, which goes through the stable-ID mapping.
-  - Rows are written in one transaction, and the book is `ready` once they commit. `processing` and `failed` stay in the schema for when the canon comes back. `--skip-canon` goes away.
+  - Rows are written in one transaction, and the book is `ready` once they commit. `processing` and `failed` stay in the schema for when the canon comes back.
   - The original EPUB goes to the private bucket at `epubs/<sha256>.epub`. The database stores that key, never a host path.
   - Book IDs are random (`bk_` plus 10 base32 characters), so they don't reveal the catalog's size.
 - **Skipped for now:** canon extraction, default reference sheets and `bookapp ingest rerun` (see [DEFERRED.md](DEFERRED.md) §12).

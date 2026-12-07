@@ -1,8 +1,8 @@
 """Adding a book to the catalog (PRODUCT.md §7 "Ingestion pipeline", §12 "Ingestion").
 
 Store the original EPUB, parse it, and write the Book, Chapter, Paragraph and PageMap rows in
-one transaction. Canon extraction (§8) comes later; until then a book stays ``processing`` unless
-``skip_canon`` marks it ``ready`` (local and test only).
+one transaction. On the simple path (§8) there's no canon to wait for, so a book is ``ready`` as
+soon as its rows commit.
 """
 
 import asyncio
@@ -16,13 +16,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.storage import Bucket, Storage
-from app.settings import Environment
 from db import Book, BookStatus, Chapter, PageMap, Paragraph
 from pipeline.epub import EpubError, ParsedBook, ParseReport, parse_epub
 from pipeline.normalize import NORMALIZATION_VERSION
 
 EPUB_CONTENT_TYPE = "application/epub+zip"
-SKIP_CANON_ENVS = frozenset({Environment.LOCAL, Environment.TEST})
 # Crockford base32: lowercase, no i/l/o/u, so IDs are easy to read and type.
 _ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 _ID_LENGTH = 10
@@ -60,16 +58,11 @@ async def ingest_epub(
     *,
     session: AsyncSession,
     storage: Storage,
-    env: Environment,
-    skip_canon: bool = False,
 ) -> IngestResult:
     """Add the EPUB in ``data`` to the catalog and commit. Raises ``IngestRefusedError``."""
     if storage.bucket is not Bucket.PRIVATE:
         msg = "original EPUBs go in the private bucket"
         raise ValueError(msg)
-    if skip_canon and env not in SKIP_CANON_ENVS:
-        msg = f"--skip-canon is only allowed when BOOKAPP_ENV is local or test (it is {env})"
-        raise IngestRefusedError(msg)
 
     sha256 = hashlib.sha256(data).hexdigest()
     if existing := await _find(session, Book.source_sha256 == sha256):
@@ -101,7 +94,7 @@ async def ingest_epub(
         language=parsed.language,
         page_source=parsed.page_source,
         word_count=parsed.report.word_count,
-        status=BookStatus.READY if skip_canon else BookStatus.PROCESSING,
+        status=BookStatus.READY,  # no canon on the simple path (PRODUCT.md §12)
         source_sha256=sha256,
         epub_key=key,
         normalization_version=NORMALIZATION_VERSION,

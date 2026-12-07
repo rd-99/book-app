@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import pipeline.ingest
 from adapters.storage import Bucket, LocalStorage
-from app.settings import Environment
 from db import Book, BookStatus, Chapter, PageMap, Paragraph
 from pipeline.epub import parse_epub
 from pipeline.ingest import IngestRefusedError, epub_key, ingest_epub
@@ -55,11 +54,8 @@ async def ingest(
     data: bytes,
     session: AsyncSession,
     storage: LocalStorage,
-    *,
-    env: Environment = Environment.TEST,
-    skip_canon: bool = False,
 ) -> pipeline.ingest.IngestResult:
-    return await ingest_epub(data, session=session, storage=storage, env=env, skip_canon=skip_canon)
+    return await ingest_epub(data, session=session, storage=storage)
 
 
 async def count(session: AsyncSession, model: type, book_id: str | None = None) -> int:
@@ -88,7 +84,7 @@ async def test_rows_match_the_parser_report(
     assert book.isbn == "9780306406157"
     assert book.page_source == "Print edition"
     assert book.word_count == report.word_count == 1200
-    assert book.status is BookStatus.PROCESSING  # canon isn't ready
+    assert book.status is BookStatus.READY  # no canon to wait for on the simple path
     assert book.normalization_version == NORMALIZATION_VERSION
     assert book.parse_report["paragraph_count"] == 30
 
@@ -142,24 +138,6 @@ async def test_the_database_rejects_an_absolute_epub_key(db_session: AsyncSessio
     )
     with pytest.raises(IntegrityError, match="ck_books_epub_key_is_relative"):
         await db_session.flush()
-
-
-async def test_skip_canon_marks_the_book_ready(
-    db_session: AsyncSession, storage: LocalStorage
-) -> None:
-    result = await ingest(book_epub(), db_session, storage, skip_canon=True)
-    assert result.status is BookStatus.READY
-    assert (await db_session.get_one(Book, result.book_id)).status is BookStatus.READY
-
-
-@pytest.mark.parametrize("env", [Environment.STAGING, Environment.PRODUCTION])
-async def test_skip_canon_is_refused_outside_local_and_test(
-    db_session: AsyncSession, storage: LocalStorage, tmp_path: Path, env: Environment
-) -> None:
-    with pytest.raises(IngestRefusedError, match="only allowed when BOOKAPP_ENV is local or test"):
-        await ingest(book_epub(), db_session, storage, env=env, skip_canon=True)
-    assert await count(db_session, Book) == 0
-    assert stored_files(tmp_path) == []
 
 
 async def test_the_same_file_twice_is_refused(
@@ -262,7 +240,7 @@ async def test_real_books(
     path = REPO_ROOT / name
     if not path.exists():
         pytest.skip(f"{name} isn't in the repo root (local-only test)")
-    result = await ingest(path.read_bytes(), db_session, storage, skip_canon=True)
+    result = await ingest(path.read_bytes(), db_session, storage)
     report = result.report
     assert await count(db_session, Chapter, result.book_id) == report.chapter_count
     assert await count(db_session, Paragraph, result.book_id) == report.paragraph_count
