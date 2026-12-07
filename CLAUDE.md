@@ -3,8 +3,10 @@
 An iOS companion app that shows readers images of the moment they're at in a book they read elsewhere (Kindle, Apple Books, paper). Images use only book context up to the reader's position.
 
 **PRODUCT.md is the spec and the source of truth.** Read the relevant section before changing anything:
-- §6 core experience · §7 books & progress · §8 story canon · §9 personalization
+- §6 core experience · §7 books & progress · §8 story context (simple path) · §9 personalization
 - §10 generation pipeline · §11 iOS app · §12 backend & data · §13 MVP test & metrics
+
+**We're building the simple path first** (2026-12-07). There's no story canon: each image comes from the book's text up to the reader's position, through one prompt (§8). The skipped designs (canon, Looks, Cast, beats, Describe a moment, reference sheets, the VLM check) are kept word for word in `DEFERRED.md`. Don't build anything from `DEFERRED.md` unless asked. Linear issues for those features stay in Backlog.
 
 `docs/ios-guide.md` explains the iOS choices (written for a React developer).
 
