@@ -8,6 +8,8 @@ from pydantic import BaseModel, ValidationError
 from adapters import (
     AllProvidersFailedError,
     EmbeddingResult,
+    ImageRequest,
+    ImageResult,
     InvalidOutputError,
     LLMRequest,
     LLMResult,
@@ -23,7 +25,7 @@ from adapters import (
     Usage,
     build_router,
 )
-from adapters.fake import FakeEmbedder, FakeLLM
+from adapters.fake import FakeEmbedder, FakeImageModel, FakeLLM
 from app.settings import Settings
 from tests.helpers import request
 
@@ -71,6 +73,37 @@ class FailingEmbedder(FakeEmbedder):
         raise ProviderError("embedding service down")
 
 
+class ScriptedImageModel:
+    """Fails (or hangs) on purpose, then draws like the fake."""
+
+    def __init__(self, name: str, error: Exception | None = None, *, hang: bool = False) -> None:
+        self._model = ModelRef(provider="scripted", model=name, version="1")
+        self._error = error
+        self._hang = hang
+        self._inner = FakeImageModel()
+        self.calls = 0
+
+    @property
+    def model(self) -> ModelRef:
+        return self._model
+
+    async def render(self, request: ImageRequest) -> ImageResult:
+        self.calls += 1
+        if self._hang:
+            await asyncio.sleep(3600)
+        if self._error is not None:
+            raise self._error
+        result = await self._inner.render(request)
+        return ImageResult(
+            image=result.image,
+            media_type=result.media_type,
+            width=result.width,
+            height=result.height,
+            model=self._model,
+            usage=BILLED,
+        )
+
+
 def router_for(
     primary: ScriptedLLM, fallback: ScriptedLLM | None, timeout_s: float = 5
 ) -> ModelRouter:
@@ -78,7 +111,21 @@ def router_for(
     return ModelRouter(
         llm=dict.fromkeys(LLMRole, route),
         embedding=Route(primary=FakeEmbedder()),
+        image=Route(primary=FakeImageModel()),
     )
+
+
+def image_router_for(
+    primary: ScriptedImageModel, fallback: ScriptedImageModel | None, timeout_s: float = 5
+) -> ModelRouter:
+    return ModelRouter(
+        llm=dict.fromkeys(LLMRole, Route(primary=FakeLLM())),
+        embedding=Route(primary=FakeEmbedder()),
+        image=Route(primary=primary, fallback=fallback, timeout_s=timeout_s),
+    )
+
+
+SCENE = ImageRequest(prompt="A lighthouse at dusk, seen from the beach.", seed=1)
 
 
 async def generate(router: ModelRouter) -> object:
@@ -176,10 +223,60 @@ async def test_embedding_falls_back_too() -> None:
     router = ModelRouter(
         llm=dict.fromkeys(LLMRole, Route(primary=FakeLLM())),
         embedding=Route(primary=FailingEmbedder(), fallback=FakeEmbedder()),
+        image=Route(primary=FakeImageModel()),
     )
     routed = await router.embed(["a beat"])
     assert [a.outcome for a in routed.attempts] == [Outcome.ERROR, Outcome.OK]
     assert len(routed.result.vectors) == 1
+
+
+async def test_image_primary_draws_and_fallback_is_untouched() -> None:
+    primary, fallback = ScriptedImageModel("primary"), ScriptedImageModel("fallback")
+    routed = await image_router_for(primary, fallback).render(SCENE)
+    assert routed.result.model == primary.model
+    assert [a.outcome for a in routed.attempts] == [Outcome.OK]
+    assert routed.usage == BILLED
+    assert fallback.calls == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [
+        (ProviderError("503 from provider"), Outcome.ERROR),
+        (RefusalError("declined"), Outcome.REFUSAL),
+        (ProviderTimeoutError("provider said timeout"), Outcome.TIMEOUT),
+    ],
+)
+async def test_image_primary_failure_falls_back(error: Exception, outcome: Outcome) -> None:
+    primary, fallback = ScriptedImageModel("primary", error), ScriptedImageModel("fallback")
+    routed = await image_router_for(primary, fallback).render(SCENE)
+    assert routed.result.model == fallback.model
+    assert [a.outcome for a in routed.attempts] == [outcome, Outcome.OK]
+
+
+async def test_image_primary_that_hangs_past_the_timeout_falls_back() -> None:
+    primary, fallback = ScriptedImageModel("primary", hang=True), ScriptedImageModel("fallback")
+    routed = await image_router_for(primary, fallback, timeout_s=0.05).render(SCENE)
+    assert routed.result.model == fallback.model
+    assert routed.attempts[0].outcome is Outcome.TIMEOUT
+
+
+async def test_image_rate_limit_goes_to_the_caller_without_fallback() -> None:
+    primary = ScriptedImageModel("primary", RateLimitedError("slow down", retry_after_s=20))
+    fallback = ScriptedImageModel("fallback")
+    with pytest.raises(RateLimitedError) as caught:
+        await image_router_for(primary, fallback).render(SCENE)
+    assert [a.outcome for a in caught.value.attempts] == [Outcome.RATE_LIMITED]
+    assert fallback.calls == 0
+
+
+async def test_image_both_failing_raises_with_every_attempt_and_its_cost() -> None:
+    primary = ScriptedImageModel("primary", RefusalError("declined", usage=BILLED))
+    fallback = ScriptedImageModel("fallback", ProviderError("down"))
+    with pytest.raises(AllProvidersFailedError) as caught:
+        await image_router_for(primary, fallback).render(SCENE)
+    assert [a.outcome for a in caught.value.attempts] == [Outcome.REFUSAL, Outcome.ERROR]
+    assert caught.value.usage == BILLED
 
 
 def test_every_llm_role_needs_a_route() -> None:
@@ -187,6 +284,7 @@ def test_every_llm_role_needs_a_route() -> None:
         ModelRouter(
             llm={LLMRole.EXTRACTION: Route(primary=FakeLLM())},
             embedding=Route(primary=FakeEmbedder()),
+            image=Route(primary=FakeImageModel()),
         )
 
 
@@ -196,8 +294,11 @@ async def test_default_settings_build_an_all_fake_router() -> None:
     assert routed.result.model.provider == "fake"
     assert routed.usage.cost_usd == 0
     assert router.batch_llm(LLMRole.EXTRACTION).model.provider == "fake"
+    rendered = await router.render(SCENE)
+    assert rendered.result.model.provider == "fake"
+    assert rendered.usage.cost_usd == 0
 
 
 def test_real_adapters_are_rejected_until_they_exist() -> None:
-    with pytest.raises(ValidationError, match="RUT-14"):
+    with pytest.raises(ValidationError, match="RUT-37"):
         Settings(model_adapters="real")

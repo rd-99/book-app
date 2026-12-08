@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _real_adapters_not_built_yet(self) -> Self:
         if self.model_adapters is ModelAdapters.REAL:
-            msg = "BOOKAPP_MODEL_ADAPTERS=real isn't available yet: real adapters arrive in RUT-14"
+            msg = "BOOKAPP_MODEL_ADAPTERS=real isn't available yet: real adapters arrive in RUT-37"
             raise ValueError(msg)
         return self
 

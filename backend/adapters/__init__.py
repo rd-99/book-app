@@ -17,7 +17,7 @@ from adapters.errors import (
     UnsupportedSchemaError,
 )
 from adapters.factory import build_router
-from adapters.protocols import LLM, Embedder
+from adapters.protocols import LLM, Embedder, ImageModel
 from adapters.router import LLMRole, ModelRouter, Route, Routed
 from adapters.types import (
     EMBEDDING_DIMS,
@@ -26,6 +26,8 @@ from adapters.types import (
     BatchState,
     BatchStatus,
     EmbeddingResult,
+    ImageRequest,
+    ImageResult,
     LLMRequest,
     LLMResult,
     Message,
@@ -47,6 +49,9 @@ __all__ = [
     "EmbeddingResult",
     "FallbackError",
     "FixtureMismatchError",
+    "ImageModel",
+    "ImageRequest",
+    "ImageResult",
     "InvalidOutputError",
     "LLMRequest",
     "LLMResult",

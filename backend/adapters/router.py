@@ -26,10 +26,12 @@ from adapters.errors import (
     RateLimitedError,
     RefusalError,
 )
-from adapters.protocols import LLM, Embedder
+from adapters.protocols import LLM, Embedder, ImageModel
 from adapters.types import (
     Attempt,
     EmbeddingResult,
+    ImageRequest,
+    ImageResult,
     LLMRequest,
     LLMResult,
     ModelRef,
@@ -44,7 +46,7 @@ DEFAULT_TIMEOUT_S = 30.0  # PRODUCT.md §10: fall back on a timeout over 30 s
 
 
 class LLMRole(StrEnum):
-    """LLM roles from PRODUCT.md §10 "Model roles". Image and VLM roles come with renders."""
+    """LLM roles from PRODUCT.md §10 "Model roles". Scene renders have one route of their own."""
 
     EXTRACTION = "extraction"
     EDIT_PARSING = "edit_parsing"
@@ -81,13 +83,19 @@ def _outcome(error: FallbackError) -> Outcome:
 
 
 class ModelRouter:
-    def __init__(self, llm: Mapping[LLMRole, Route[LLM]], embedding: Route[Embedder]) -> None:
+    def __init__(
+        self,
+        llm: Mapping[LLMRole, Route[LLM]],
+        embedding: Route[Embedder],
+        image: Route[ImageModel],
+    ) -> None:
         missing = set(LLMRole) - set(llm)
         if missing:
             msg = f"No route for LLM roles: {sorted(missing)}"
             raise ValueError(msg)
         self._llm = dict(llm)
         self._embedding = embedding
+        self._image = image
 
     async def generate[T: BaseModel](
         self, role: LLMRole, request: LLMRequest, schema: type[T]
@@ -104,6 +112,14 @@ class ModelRouter:
             return await adapter.embed(texts)
 
         return await _run(self._embedding, call, "embedding", lambda result: result.usage)
+
+    async def render(self, request: ImageRequest) -> Routed[ImageResult]:
+        """Draw a scene. The one image job on the simple path (PRODUCT.md §10)."""
+
+        async def call(adapter: ImageModel) -> ImageResult:
+            return await adapter.render(request)
+
+        return await _run(self._image, call, "image", lambda result: result.usage)
 
     def batch_llm(self, role: LLMRole) -> LLM:
         """The primary LLM for batch jobs. Batches don't fall back per call: the extraction

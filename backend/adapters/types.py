@@ -98,6 +98,30 @@ class EmbeddingResult:
     usage: Usage
 
 
+class ImageRequest(BaseModel):
+    """One scene render. On the simple path an image comes from the prompt alone: no reference
+    images and no edits (PRODUCT.md §10; those come back with reference sheets, DEFERRED.md §10).
+
+    ``seed`` picks the variant: the same prompt and seed should give the same image wherever the
+    provider allows it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt: str = Field(min_length=1)
+    seed: int = Field(default=0, ge=0)
+
+
+@dataclass(frozen=True, slots=True)
+class ImageResult:
+    image: bytes  # encoded as the provider returned it; ``media_type`` says how
+    media_type: str  # e.g. "image/png"
+    width: int
+    height: int
+    model: ModelRef
+    usage: Usage
+
+
 @dataclass(frozen=True, slots=True)
 class BatchItem:
     """One request in a batch. ``custom_id`` comes back with its result, as in provider APIs."""
