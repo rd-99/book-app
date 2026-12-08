@@ -453,7 +453,7 @@ ImageModel.capabilities → { max_refs, supports_edit, supports_region_edit,
 ```
 A **router** picks the primary model for each role and falls back to a second provider on a timeout (> 30 s), an error or a refusal.
 
-On the simple path only `render(prompt, refs=[], params)` is used. `edit` and references come back with reference sheets.
+On the simple path the interface is only `render({prompt, seed}) → image bytes + model + usage`. References, `edit` and `capabilities` come back with reference sheets (DEFERRED.md §10).
 
 ### The prompt writer
 Described in §8 "Simple path". If a provider refuses, the prompt writer rephrases the prompt once. If it refuses again, the router falls back to a second provider.

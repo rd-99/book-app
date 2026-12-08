@@ -5,7 +5,16 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from adapters.types import BatchItem, BatchStatus, EmbeddingResult, LLMRequest, LLMResult, ModelRef
+from adapters.types import (
+    BatchItem,
+    BatchStatus,
+    EmbeddingResult,
+    ImageRequest,
+    ImageResult,
+    LLMRequest,
+    LLMResult,
+    ModelRef,
+)
 
 
 class LLM(Protocol):
@@ -38,4 +47,17 @@ class Embedder(Protocol):
 
     async def embed(self, texts: Sequence[str]) -> EmbeddingResult:
         """One vector of ``dims`` floats per text, in order."""
+        ...
+
+
+class ImageModel(Protocol):
+    @property
+    def model(self) -> ModelRef: ...
+
+    async def render(self, request: ImageRequest) -> ImageResult:
+        """Draw one image from the prompt.
+
+        Raises ``ProviderTimeoutError``, ``ProviderError``, ``RefusalError`` or
+        ``RateLimitedError``.
+        """
         ...
