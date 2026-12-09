@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from adapters import (
     AllProvidersFailedError,
@@ -321,8 +321,3 @@ async def test_default_settings_build_an_all_fake_router() -> None:
     rendered = await router.render(SCENE)
     assert rendered.result.model.provider == "fake"
     assert rendered.usage.cost_usd == 0
-
-
-def test_real_adapters_are_rejected_until_they_exist() -> None:
-    with pytest.raises(ValidationError, match="RUT-37"):
-        Settings(model_adapters="real")

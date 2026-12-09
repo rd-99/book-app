@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     # /img; later a CDN in front of the bucket takes over (PRODUCT.md §12 "Data stores").
     image_base_url: str = "http://localhost:8000/img"
 
+    # Real models, through OpenRouter (PRODUCT.md §10). Read only when model_adapters is real.
+    # The key is secret, so it never shows up in logs or reprs; set it in the environment only.
+    openrouter_api_key: SecretStr | None = None
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    # OpenRouter model ids. Candidates, not final picks: the bake-off chooses (§10).
+    prompt_model: str = "google/gemini-3.8-flash"
+    image_model: str = "google/gemini-nano-banana-3"
+    image_aspect_ratio: str = "3:4"  # portrait, for an iPhone held upright (§11)
+    image_resolution: Literal["1K", "2K", "4K"] = "1K"
+
     @property
     def deployed(self) -> bool:
         return self.env in {Environment.STAGING, Environment.PRODUCTION}
@@ -73,9 +83,10 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _real_adapters_not_built_yet(self) -> Self:
-        if self.model_adapters is ModelAdapters.REAL:
-            msg = "BOOKAPP_MODEL_ADAPTERS=real isn't available yet: real adapters arrive in RUT-37"
+    def _real_adapters_have_a_key(self) -> Self:
+        key = self.openrouter_api_key
+        if self.model_adapters is ModelAdapters.REAL and not (key and key.get_secret_value()):
+            msg = "BOOKAPP_OPENROUTER_API_KEY must be set when BOOKAPP_MODEL_ADAPTERS=real"
             raise ValueError(msg)
         return self
 
