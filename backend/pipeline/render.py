@@ -11,7 +11,8 @@ doesn't depend on that: the text window never reads past the requested position 
 import hashlib
 import json
 import logging
-from dataclasses import dataclass
+from collections.abc import Awaitable, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -19,10 +20,20 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from adapters import ImageRequest, ImageResult, LLMRole, ModelRef, ModelRouter, RefusalError
+from adapters import (
+    AdapterError,
+    Attempt,
+    ImageRequest,
+    ImageResult,
+    LLMRole,
+    ModelRef,
+    ModelRouter,
+    RefusalError,
+    Routed,
+)
 from adapters.storage import Storage
 from adapters.types import total_usage
-from db import Book, BookStatus, Paragraph, Render, RenderStatus, Style
+from db import Book, BookStatus, ModelCall, Paragraph, Render, RenderStatus, Step, Style
 from db.ids import new_id
 from pipeline.prompt_writer import PROMPT_ID, PROMPT_VERSION, ScenePrompt, write_prompt
 from pipeline.window import WINDOW_VERSION, CutoffNotFoundError, TextWindow, load_window
@@ -191,6 +202,57 @@ async def regenerate(session: AsyncSession, router: ModelRouter, render_id: str)
     return await request_render(session, router, moment)
 
 
+@dataclass(slots=True)
+class CallLog:
+    """Every model call made for one render, in order, failed ones included (§10 "Cost")."""
+
+    calls: list[tuple[Step, Attempt]] = field(default_factory=list)
+
+    def add(self, step: Step, attempts: Sequence[Attempt]) -> None:
+        self.calls += [(step, attempt) for attempt in attempts]
+
+    @property
+    def cost_usd(self) -> Decimal:
+        return total_usage([attempt for _, attempt in self.calls]).cost_usd
+
+    def rows(self, render_id: str) -> list[ModelCall]:
+        """Cost records for the ``model_calls`` table."""
+        return [
+            ModelCall(
+                render_id=render_id,
+                step=step,
+                model=str(attempt.model),
+                outcome=attempt.outcome,
+                input_tokens=attempt.usage.input_tokens if attempt.usage else None,
+                output_tokens=attempt.usage.output_tokens if attempt.usage else None,
+                cost_usd=attempt.usage.cost_usd if attempt.usage else None,
+                elapsed_ms=attempt.elapsed_ms,
+                detail=attempt.detail,
+            )
+            for step, attempt in self.calls
+        ]
+
+
+async def _logged[R](log: CallLog, step: Step, call: Awaitable[Routed[R]]) -> Routed[R]:
+    """Await a router call and log its attempts, whether it succeeds or fails."""
+    try:
+        routed = await call
+    except AdapterError as error:
+        log.add(step, error.attempts)
+        raise
+    log.add(step, routed.attempts)
+    return routed
+
+
+@dataclass(frozen=True, slots=True)
+class Brief:
+    """How to draw a moment: its style, the reader's tweak and the seed for this variant."""
+
+    style_prompt: str
+    tweak: str | None
+    seed: int
+
+
 @dataclass(frozen=True, slots=True)
 class Drawing:
     scene: ScenePrompt
@@ -206,48 +268,55 @@ def image_prompt(scene: ScenePrompt) -> str:
 
 
 async def draw(
-    router: ModelRouter, window: TextWindow, *, style_prompt: str, tweak: str | None, seed: int
+    router: ModelRouter, window: TextWindow, brief: Brief, log: CallLog | None = None
 ) -> Drawing:
     """Prompt writer, then image model. If the image model refuses, the prompt writer writes
-    a more restrained prompt once; if that's refused too, the router falls back (§10)."""
-    written = await write_prompt(router, window, style_prompt=style_prompt, tweak=tweak)
-    attempts = list(written.attempts)
+    a more restrained prompt once; if that's refused too, the router falls back (§10).
+
+    Every call goes into ``log``, including those of a draw that fails."""
+    log = CallLog() if log is None else log
+    writer = Step.PROMPT_WRITER
+    style, tweak = brief.style_prompt, brief.tweak
+    written = await _logged(
+        log, writer, write_prompt(router, window, style_prompt=style, tweak=tweak)
+    )
     prompt = image_prompt(written.result)
+    request = ImageRequest(prompt=prompt, seed=brief.seed)
     try:
-        rendered = await router.render(
-            ImageRequest(prompt=prompt, seed=seed), fallback_on_refusal=False
-        )
-    except RefusalError as refusal:
+        rendered = await _logged(log, Step.IMAGE, router.render(request, fallback_on_refusal=False))
+    except RefusalError:
         logger.info("Image model refused; asking the prompt writer for a restrained prompt")
-        attempts += refusal.attempts
-        written = await write_prompt(
-            router, window, style_prompt=style_prompt, tweak=tweak, restrained=True
+        written = await _logged(
+            log,
+            writer,
+            write_prompt(router, window, style_prompt=style, tweak=tweak, restrained=True),
         )
-        attempts += written.attempts
         prompt = image_prompt(written.result)
-        rendered = await router.render(ImageRequest(prompt=prompt, seed=seed))
-    attempts += rendered.attempts
-    return Drawing(written.result, prompt, rendered.result, total_usage(attempts).cost_usd)
+        request = ImageRequest(prompt=prompt, seed=brief.seed)
+        rendered = await _logged(log, Step.IMAGE, router.render(request))
+    return Drawing(written.result, prompt, rendered.result, log.cost_usd)
 
 
 async def run_render(
-    session: AsyncSession, router: ModelRouter, images: Storage, render: Render
+    session: AsyncSession,
+    router: ModelRouter,
+    images: Storage,
+    render: Render,
+    log: CallLog | None = None,
 ) -> None:
-    """Draw ``render`` and store its image. Sets the row to done; the caller commits.
+    """Draw ``render``, store its image and add its cost records. Sets the row to done; the
+    caller commits.
 
-    Raises the router's errors and ``CutoffNotFoundError`` unchanged.
+    Raises the router's errors and ``CutoffNotFoundError`` unchanged. The calls made before a
+    failure are in ``log``, for the caller to record (``CallLog.rows``).
     """
+    log = CallLog() if log is None else log
     style = await session.get(Style, render.style_id)
     if style is None:
         raise UnknownStyleError(render.style_id)
     window = await load_window(session, render.book_id, render.cutoff_seq)
-    drawing = await draw(
-        router,
-        window,
-        style_prompt=style.prompt,
-        tweak=render.tweak,
-        seed=seed_for(render.render_key),
-    )
+    brief = Brief(style_prompt=style.prompt, tweak=render.tweak, seed=seed_for(render.render_key))
+    drawing = await draw(router, window, brief, log)
     key = image_key(render.render_key, drawing.image.media_type)
     await images.put(key, drawing.image.image, content_type=drawing.image.media_type)
 
@@ -260,3 +329,4 @@ async def run_render(
     render.cost_usd = drawing.cost_usd
     render.error = None
     render.finished_at = datetime.now(UTC)
+    session.add_all(log.rows(render.id))

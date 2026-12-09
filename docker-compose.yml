@@ -12,6 +12,10 @@ x-backend: &backend
     # The API serves images the worker stores, so both use one storage volume.
     BOOKAPP_STORAGE_LOCAL_ROOT: /data/storage
     BOOKAPP_IMAGE_BASE_URL: http://localhost:${BOOKAPP_API_PORT:-8000}/img
+    # Fakes unless you opt in: `BOOKAPP_MODEL_ADAPTERS=real docker compose up`, with the key
+    # exported in your shell. Compose passes it through; it's never written to a file here.
+    BOOKAPP_MODEL_ADAPTERS: ${BOOKAPP_MODEL_ADAPTERS:-fake}
+    BOOKAPP_OPENROUTER_API_KEY: ${BOOKAPP_OPENROUTER_API_KEY:-}
   volumes:
     - storage:/data/storage
 

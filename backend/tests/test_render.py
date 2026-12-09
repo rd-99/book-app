@@ -5,17 +5,19 @@ import dataclasses
 from pathlib import Path
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from adapters import AllProvidersFailedError, ModelRef
+from adapters import AllProvidersFailedError, ModelRef, Outcome
 from adapters.fake import FAKE_IMAGE_MODEL
 from adapters.fake.image import SCENE_PATH
 from adapters.fake.llm import FAKE_LLM
 from adapters.storage import Bucket, LocalStorage
-from db import Render, RenderStatus
+from db import ModelCall, Render, RenderStatus, Step
 from pipeline.prompt_writer import RESTRAINED
 from pipeline.render import (
+    Brief,
+    CallLog,
     Moment,
     RenderInputs,
     UnknownBookError,
@@ -57,6 +59,7 @@ WINDOW = TextWindow(
     chapter_title="Chapter 1",
     paragraphs=(WindowParagraph(1, "alpha beta"), WindowParagraph(2, "gamma delta")),
 )
+BRIEF = Brief(style_prompt="ink", tweak=None, seed=1)
 
 
 # Keys and small rules
@@ -115,7 +118,7 @@ def test_each_variant_gets_its_own_seed() -> None:
 
 async def test_draw_writes_one_prompt_and_renders_it() -> None:
     llm, image = RecordingLLM(), RefusingImageModel()
-    drawing = await draw(router_for(image, llm=llm), WINDOW, style_prompt="ink", tweak=None, seed=1)
+    drawing = await draw(router_for(image, llm=llm), WINDOW, BRIEF)
     assert len(llm.requests) == 1
     assert image.prompts == [drawing.prompt]
     assert drawing.scene.seq in {1, 2}
@@ -126,7 +129,8 @@ async def test_a_refusal_gets_one_restrained_prompt_from_the_prompt_writer() -> 
     llm = RecordingLLM()
     image, fallback = RefusingImageModel("primary", refusals=1), RefusingImageModel("fallback")
     router = router_for(image, fallback, llm=llm)
-    drawing = await draw(router, WINDOW, style_prompt="ink", tweak=None, seed=1)
+    log = CallLog()
+    drawing = await draw(router, WINDOW, BRIEF, log)
 
     assert len(llm.requests) == 2
     assert RESTRAINED not in llm.requests[0].messages[-1].content
@@ -134,14 +138,18 @@ async def test_a_refusal_gets_one_restrained_prompt_from_the_prompt_writer() -> 
     assert len(image.prompts) == 2  # the primary drew the restrained prompt
     assert fallback.prompts == []
     assert drawing.image.model == image.model
+    assert [(step, attempt.outcome) for step, attempt in log.calls] == [
+        (Step.PROMPT_WRITER, Outcome.OK),
+        (Step.IMAGE, Outcome.REFUSAL),
+        (Step.PROMPT_WRITER, Outcome.OK),
+        (Step.IMAGE, Outcome.OK),
+    ]
 
 
 async def test_a_second_refusal_falls_back_to_the_other_provider() -> None:
     llm = RecordingLLM()
     image, fallback = RefusingImageModel("primary", refusals=5), RefusingImageModel("fallback")
-    drawing = await draw(
-        router_for(image, fallback, llm=llm), WINDOW, style_prompt="ink", tweak=None, seed=1
-    )
+    drawing = await draw(router_for(image, fallback, llm=llm), WINDOW, BRIEF)
     assert len(llm.requests) == 2  # rephrased once, not again
     assert len(image.prompts) == 2
     assert len(fallback.prompts) == 1
@@ -150,8 +158,19 @@ async def test_a_second_refusal_falls_back_to_the_other_provider() -> None:
 
 async def test_refusals_everywhere_fail_the_drawing() -> None:
     router = router_for(RefusingImageModel(refusals=5), RefusingImageModel("fb", refusals=5))
+    log = CallLog()
     with pytest.raises(AllProvidersFailedError):
-        await draw(router, WINDOW, style_prompt="ink", tweak=None, seed=1)
+        await draw(router, WINDOW, BRIEF, log)
+    # The failed draw's calls are all logged, so their cost can still be recorded.
+    assert [step for step, _ in log.calls] == [
+        Step.PROMPT_WRITER,
+        Step.IMAGE,
+        Step.PROMPT_WRITER,
+        Step.IMAGE,
+        Step.IMAGE,
+    ]
+    outcomes = [attempt.outcome for _, attempt in log.calls]
+    assert outcomes[-3:] == [Outcome.OK, Outcome.REFUSAL, Outcome.REFUSAL]
 
 
 # Requesting renders
@@ -260,3 +279,14 @@ async def test_running_a_render_stores_its_image(
     assert render.prompt_model == str(FAKE_LLM)
     assert render.image_model == str(FAKE_IMAGE_MODEL)
     assert render.finished_at is not None
+
+    calls = (
+        await db_session.scalars(select(ModelCall).where(ModelCall.render_id == render.id))
+    ).all()
+    assert [(call.step, call.outcome) for call in calls] == [
+        (Step.PROMPT_WRITER, Outcome.OK),
+        (Step.IMAGE, Outcome.OK),
+    ]
+    assert calls[0].model == str(FAKE_LLM)
+    assert calls[0].input_tokens and calls[0].input_tokens > 0
+    assert all(call.cost_usd == 0 for call in calls)

@@ -11,9 +11,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 import db
-from adapters import ProviderError, RateLimitedError
+from adapters import Outcome, ProviderError, RateLimitedError
 from adapters.storage import Bucket, LocalStorage
-from db import Render, RenderStatus
+from db import ModelCall, Render, RenderStatus, Step
 from pipeline.render import Moment, request_render
 from tests.render_helpers import STYLE_ID, RefusingImageModel, add_book, delete_books, router_for
 from workers.render_worker import MAX_ATTEMPTS, STALE_AFTER, claim, process_one
@@ -55,6 +55,16 @@ async def status_of(sessions: async_sessionmaker[AsyncSession], render_id: str) 
         return render
 
 
+async def calls_of(
+    sessions: async_sessionmaker[AsyncSession], render_id: str
+) -> list[tuple[Step, Outcome]]:
+    async with sessions() as session:
+        calls = await session.scalars(
+            select(ModelCall).where(ModelCall.render_id == render_id).order_by(ModelCall.id)
+        )
+        return [(call.step, call.outcome) for call in calls]
+
+
 async def test_an_empty_queue_has_nothing_to_claim(
     sessions: async_sessionmaker[AsyncSession], images: LocalStorage
 ) -> None:
@@ -71,6 +81,22 @@ async def test_the_worker_draws_a_queued_render(
     assert render.image_key is not None
     assert await images.exists(render.image_key)
     assert render.attempts == 1
+    assert await calls_of(sessions, render_id) == [
+        (Step.PROMPT_WRITER, Outcome.OK),
+        (Step.IMAGE, Outcome.OK),
+    ]
+
+
+async def test_claiming_by_id_takes_only_that_render(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    older, newer = await queue(sessions, tmp_path, "byid", [1, 2])
+    async with sessions() as session:
+        claimed = await claim(session, newer)
+        assert claimed is not None
+        assert claimed.id == newer
+        assert await claim(session, newer) is None  # already running
+    assert (await status_of(sessions, older)).status is RenderStatus.QUEUED
 
 
 async def test_the_oldest_render_goes_first(
@@ -154,6 +180,11 @@ async def test_when_every_provider_fails_the_render_fails(
     assert render.error is not None
     assert "All providers failed" in render.error
     assert render.image_key is None
+    # The failed call is still a cost record (§10 "Cost").
+    assert await calls_of(sessions, render_id) == [
+        (Step.PROMPT_WRITER, Outcome.OK),
+        (Step.IMAGE, Outcome.ERROR),
+    ]
 
 
 async def test_a_rate_limit_puts_the_render_back_and_pauses(
@@ -172,6 +203,10 @@ async def test_a_rate_limit_puts_the_render_back_and_pauses(
     assert render.claimed_at is None
     assert render.attempts == 0  # not the job's fault
     assert pauses == [7]
+    assert await calls_of(sessions, render_id) == [
+        (Step.PROMPT_WRITER, Outcome.OK),
+        (Step.IMAGE, Outcome.RATE_LIMITED),
+    ]
 
 
 async def test_an_unexpected_error_fails_the_render_without_details(
@@ -183,3 +218,4 @@ async def test_an_unexpected_error_fails_the_render_without_details(
     render = await status_of(sessions, render_id)
     assert render.status is RenderStatus.FAILED
     assert render.error == "internal error: ZeroDivisionError"
+    assert await calls_of(sessions, render_id) == [(Step.PROMPT_WRITER, Outcome.OK)]

@@ -14,18 +14,19 @@ import asyncio
 import contextlib
 import logging
 import signal
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 
-from sqlalchemy import and_, func, or_, select, update
+import httpx2
+from sqlalchemy import and_, func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import db
 from adapters import AllProvidersFailedError, ModelRouter, RateLimitedError, build_router
 from adapters.storage import Bucket, Storage, build_storage
 from app.settings import Settings
-from db import Render, RenderStatus
-from pipeline.render import run_render
+from db import ModelCall, Render, RenderStatus
+from pipeline.render import CallLog, run_render
 from pipeline.window import CutoffNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -37,18 +38,21 @@ DEFAULT_RATE_LIMIT_PAUSE_S = 5.0
 MAX_RATE_LIMIT_PAUSE_S = 60.0
 
 
-async def claim(session: AsyncSession) -> Render | None:
-    """Mark the oldest claimable render running and return it, or None if there's none."""
+async def claim(session: AsyncSession, render_id: str | None = None) -> Render | None:
+    """Mark the oldest claimable render running and return it, or None if there's none.
+    With ``render_id``, only that render (``bookapp render`` draws one without a worker)."""
+    only = Render.id == render_id if render_id is not None else true()
     claimable = (
         select(Render.id)
         .where(
+            only,
             or_(
                 Render.status == RenderStatus.QUEUED,
                 and_(
                     Render.status == RenderStatus.RUNNING,
                     Render.claimed_at < func.now() - STALE_AFTER,
                 ),
-            )
+            ),
         )
         .order_by(Render.created_at)
         .limit(1)
@@ -67,20 +71,37 @@ async def claim(session: AsyncSession) -> Render | None:
     return render
 
 
-async def _set(session: AsyncSession, render_id: str, **values: object) -> None:
-    """Update one render from a clean transaction, whatever state the last one ended in."""
+async def _set(
+    session: AsyncSession, render_id: str, calls: Sequence[ModelCall], **values: object
+) -> None:
+    """Update one render and add its cost records from a clean transaction, whatever state the
+    last one ended in."""
     await session.rollback()
     await session.execute(update(Render).where(Render.id == render_id).values(**values))
+    session.add_all(calls)
     await session.commit()
 
 
-async def _fail(session: AsyncSession, render_id: str, reason: str) -> None:
+async def fail(
+    session: AsyncSession, render_id: str, reason: str, log: CallLog | None = None
+) -> None:
+    """Mark the render failed, keeping the cost of the calls it made (§10 "Cost")."""
+    calls = log.rows(render_id) if log else []
+    await _set(
+        session, render_id, calls, status=RenderStatus.FAILED, error=reason, finished_at=func.now()
+    )
+
+
+async def requeue(session: AsyncSession, render_id: str, log: CallLog | None = None) -> None:
+    """Back in the queue after a rate limit, which isn't the job's fault: not an attempt."""
+    calls = log.rows(render_id) if log else []
     await _set(
         session,
         render_id,
-        status=RenderStatus.FAILED,
-        error=reason,
-        finished_at=func.now(),
+        calls,
+        status=RenderStatus.QUEUED,
+        claimed_at=None,
+        attempts=Render.attempts - 1,
     )
 
 
@@ -99,30 +120,24 @@ async def process_one(
         render_id = render.id
         if render.attempts > MAX_ATTEMPTS:
             logger.warning("Render %s failed: gave up after %d attempts", render_id, MAX_ATTEMPTS)
-            await _fail(session, render_id, f"gave up after {MAX_ATTEMPTS} attempts")
+            await fail(session, render_id, f"gave up after {MAX_ATTEMPTS} attempts")
             return True
 
+        log = CallLog()
         try:
-            await run_render(session, router, images, render)
+            await run_render(session, router, images, render, log)
             await session.commit()
         except RateLimitedError as error:
             wait = min(error.retry_after_s or DEFAULT_RATE_LIMIT_PAUSE_S, MAX_RATE_LIMIT_PAUSE_S)
             logger.warning("Render %s rate limited; back in the queue in %.0f s", render_id, wait)
-            # A rate limit isn't the job's fault, so it doesn't count as an attempt.
-            await _set(
-                session,
-                render_id,
-                status=RenderStatus.QUEUED,
-                claimed_at=None,
-                attempts=Render.attempts - 1,
-            )
+            await requeue(session, render_id, log)
             await pause(wait)
         except (AllProvidersFailedError, CutoffNotFoundError) as error:
             logger.warning("Render %s failed: %s", render_id, error)
-            await _fail(session, render_id, str(error))
+            await fail(session, render_id, str(error), log)
         except Exception as error:
             logger.exception("Render %s failed unexpectedly", render_id)
-            await _fail(session, render_id, f"internal error: {type(error).__name__}")
+            await fail(session, render_id, f"internal error: {type(error).__name__}", log)
         else:
             logger.info("Render %s done", render_id)
         return True
@@ -132,7 +147,8 @@ async def run(settings: Settings) -> None:
     """Process renders until SIGTERM or SIGINT. A job in progress finishes first."""
     engine = db.create_engine(settings.database_url.get_secret_value())
     sessions = db.create_session_factory(engine)
-    router = build_router(settings)
+    http = httpx2.AsyncClient()  # for real model calls; the adapters set per-call timeouts
+    router = build_router(settings, http=http)
     images = build_storage(settings, Bucket.IMAGES)
 
     stop = asyncio.Event()
@@ -148,5 +164,6 @@ async def run(settings: Settings) -> None:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), POLL_INTERVAL_S)
     finally:
+        await http.aclose()
         await engine.dispose()
         logger.info("Render worker stopped")

@@ -455,6 +455,8 @@ A **router** picks the primary model for each role and falls back to a second pr
 
 On the simple path the interface is only `render({prompt, seed}) → image bytes + model + usage`. References, `edit` and `capabilities` come back with reference sheets (DEFERRED.md §10).
 
+**For now (2026-12-09):** real models go through **OpenRouter**, one API key for both roles. The prompt writer is a Gemini Flash model, and scenes are drawn by Nano Banana 3 (`google/gemini-nano-banana-3`), portrait 3:4 at 1K. Both are set by env vars and are not final picks: the bake-off still chooses. There's no fallback provider yet. OpenRouter's Images API takes no seed for Gemini image models, so variants differ only because the model never draws the same image twice. Each call's cost comes from OpenRouter's response (`usage.cost`) and goes into a `model_calls` row, failed calls included.
+
 ### The prompt writer
 Described in §8 "Simple path". If a provider refuses, the prompt writer rephrases the prompt once. If it refuses again, the router falls back to a second provider.
 

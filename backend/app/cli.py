@@ -2,8 +2,9 @@
 
     bookapp ingest add path/to/book.epub
     bookapp worker                          # process renders until stopped (Ctrl-C, SIGTERM)
+    bookapp render <book_id> <seq> --style anime    # draw one moment now (app/render_cli.py)
 
-Exit codes: 0 added (or the worker stopped), 1 refused or failed, 2 bad usage.
+Exit codes: 0 done (added, drawn, or the worker stopped), 1 refused or failed, 2 bad usage.
 """
 
 import argparse
@@ -18,6 +19,7 @@ from sqlalchemy import make_url
 
 import db
 from adapters.storage import Bucket, build_storage
+from app.render_cli import DEFAULT_OUT_DIR, RenderArgs, RenderCommandError, render_command
 from app.settings import Settings, get_settings
 from pipeline.epub import ParseReport
 from pipeline.ingest import IngestRefusedError, IngestResult, ingest_epub
@@ -39,6 +41,8 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
         logging.basicConfig(level=settings.log_level)
         asyncio.run(render_worker.run(settings))
         return EXIT_OK
+    if args.command == "render":
+        return _render(args, settings)
     path: Path = args.path
     if not path.is_file():
         _error(f"no such file: {path}")
@@ -56,7 +60,45 @@ def _parser() -> argparse.ArgumentParser:
     )
     add.add_argument("path", type=Path, help="the EPUB file")
     commands.add_parser("worker", help="process queued renders until stopped (PRODUCT.md §12)")
+    render = commands.add_parser(
+        "render", help="draw one moment now, without a worker, and save the image locally"
+    )
+    render.add_argument("book_id", help="a ready book, e.g. bk_9qwtyj0m9a")
+    render.add_argument("seq", type=int, help="the reader's position (a paragraph seq)")
+    render.add_argument("--style", required=True, help="a style, e.g. anime or st_anime")
+    render.add_argument("--tweak", help='e.g. "make it night"')
+    render.add_argument("--variant", type=int, default=0, help="0 first, then 1, 2, ...")
+    render.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_OUT_DIR,
+        help=f"where to save (default {DEFAULT_OUT_DIR})",
+    )
+    render.add_argument(
+        "--record-fixtures",
+        action="store_true",
+        help="save the prompt writer's answers as fake-LLM fixtures (BOOKAPP_FAKE_FIXTURES_DIR)",
+    )
     return parser
+
+
+def _render(args: argparse.Namespace, settings: Settings) -> int:
+    render_args = RenderArgs(
+        book_id=args.book_id,
+        seq=args.seq,
+        style=args.style,
+        tweak=args.tweak,
+        variant=args.variant,
+        out_dir=args.out,
+        record_fixtures=args.record_fixtures,
+    )
+    try:
+        lines = asyncio.run(render_command(render_args, settings))
+    except RenderCommandError as error:
+        _error(str(error))
+        return EXIT_FAILED
+    _print(lines)
+    return EXIT_OK
 
 
 async def _ingest_add(path: Path, settings: Settings) -> int:
