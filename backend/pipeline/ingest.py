@@ -8,7 +8,6 @@ soon as its rows commit.
 import asyncio
 import dataclasses
 import hashlib
-import secrets
 from dataclasses import dataclass
 
 from sqlalchemy import ColumnElement, insert, select
@@ -17,13 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.storage import Bucket, Storage
 from db import Book, BookStatus, Chapter, PageMap, Paragraph
+from db.ids import new_id
 from pipeline.epub import EpubError, ParsedBook, ParseReport, parse_epub
 from pipeline.normalize import NORMALIZATION_VERSION
 
 EPUB_CONTENT_TYPE = "application/epub+zip"
-# Crockford base32: lowercase, no i/l/o/u, so IDs are easy to read and type.
-_ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
-_ID_LENGTH = 10
 
 
 class IngestRefusedError(Exception):
@@ -45,7 +42,7 @@ class IngestResult:
 
 
 def new_book_id() -> str:
-    return "bk_" + "".join(secrets.choice(_ID_ALPHABET) for _ in range(_ID_LENGTH))
+    return new_id("bk")
 
 
 def epub_key(sha256: str) -> str:

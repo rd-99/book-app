@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Root of the local backend; each bucket is a folder under it. Relative paths are resolved
     # against the working directory, so deployed envs must set an absolute one.
     storage_local_root: Path = Path(".data/storage")
+    # Image URLs are this base plus the image's key. Locally the API serves the images bucket at
+    # /img; later a CDN in front of the bucket takes over (PRODUCT.md §12 "Data stores").
+    image_base_url: str = "http://localhost:8000/img"
 
     @property
     def deployed(self) -> bool:

@@ -826,6 +826,7 @@ All under `/v1`, JSON, with bearer-token auth.
 
 **How cutoffs are applied:**
 - A render's cutoff is its `seq`. The server accepts it only if it's a candidate that `locate` returned to this user, or at most their `furthest_seq` (re-reading an earlier moment).
+  - *For now (2026-12-09):* accounts are deferred (RUT-11), so there's no user and no `furthest_seq` yet, and the render routes accept any position in the book. The check comes back with accounts and progress (RUT-11, RUT-18). Spoiler safety doesn't depend on it: the text window still stops at `seq`.
 - The text window never goes past that `seq` (§8).
 - The client never sends a cutoff that the server trusts on its own.
 - **The image prompt and the text window are never returned** (licensing boundary).

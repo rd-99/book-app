@@ -8,6 +8,8 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 import db
+from adapters import build_router
+from adapters.storage import Bucket, build_storage
 from app import routers
 from app.settings import Settings, get_settings
 
@@ -48,5 +50,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.models = build_router(settings)
+    app.state.images = build_storage(settings, Bucket.IMAGES)
     app.include_router(routers.health.router)
+    app.include_router(routers.renders.router)
+    app.include_router(routers.images.router)
     return app

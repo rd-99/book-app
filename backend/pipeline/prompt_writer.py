@@ -20,6 +20,12 @@ PROMPT_VERSION = 1  # bump with a new prompts/prompt_writer@vN.md file
 PROMPT_PATH = Path(__file__).parent / "prompts" / f"{PROMPT_ID}@v{PROMPT_VERSION}.md"
 MAX_OUTPUT_TOKENS = 1_024
 READER_IS_HERE = "<<< The reader is here. Nothing after this point has been read. >>>"
+# Added when the image model refused the first prompt (PRODUCT.md §10 "Failure handling").
+RESTRAINED = (
+    "Note: the image model declined the previous prompt for this passage. Write a more "
+    "restrained prompt for the same moment: keep the people, place and mood, and imply "
+    "rather than show anything the model may have declined."
+)
 
 
 @cache
@@ -62,7 +68,9 @@ class ScenePrompt:
     window_version: int = WINDOW_VERSION
 
 
-def build_request(window: TextWindow, *, style_prompt: str, tweak: str | None = None) -> LLMRequest:
+def build_request(
+    window: TextWindow, *, style_prompt: str, tweak: str | None = None, restrained: bool = False
+) -> LLMRequest:
     """The exact request for this window, style and tweak. The same inputs give the same hash."""
     numbered = "\n\n".join(
         f"[{number}] {paragraph.text}" for number, paragraph in enumerate(window.paragraphs, 1)
@@ -74,6 +82,8 @@ def build_request(window: TextWindow, *, style_prompt: str, tweak: str | None = 
         f"Style: {style_prompt}\n"
         f"Tweak: {tweak or 'none'}"
     )
+    if restrained:
+        content += f"\n\n{RESTRAINED}"
     return LLMRequest(
         prompt_id=PROMPT_ID,
         prompt_version=PROMPT_VERSION,
@@ -84,11 +94,16 @@ def build_request(window: TextWindow, *, style_prompt: str, tweak: str | None = 
 
 
 async def write_prompt(
-    router: ModelRouter, window: TextWindow, *, style_prompt: str, tweak: str | None = None
+    router: ModelRouter,
+    window: TextWindow,
+    *,
+    style_prompt: str,
+    tweak: str | None = None,
+    restrained: bool = False,
 ) -> Routed[ScenePrompt]:
     """One prompt-writer call. Raises the router's errors (``AllProvidersFailedError``,
-    ``RateLimitedError``) unchanged."""
-    request = build_request(window, style_prompt=style_prompt, tweak=tweak)
+    ``RateLimitedError``) unchanged. ``restrained`` asks again after an image-model refusal."""
+    request = build_request(window, style_prompt=style_prompt, tweak=tweak, restrained=restrained)
     routed = await router.generate(LLMRole.DIRECTOR, request, answer_schema(len(window.paragraphs)))
     answer = routed.result.output
     scene = ScenePrompt(

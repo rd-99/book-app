@@ -1,0 +1,243 @@
+"""The render API end to end on fakes (PRODUCT.md §12 "API surface", "Real-time flow"):
+``POST /v1/renders`` → worker → ``GET /v1/renders/{id}`` → the image URL serves the image.
+
+The API commits for real, so each test adds its own book and deletes it afterwards.
+"""
+
+import asyncio
+import re
+from collections.abc import Iterator
+from pathlib import Path
+
+import httpx2
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+import db
+from adapters import build_router
+from adapters.fake.image import SCENE_PATH
+from adapters.storage import Bucket, LocalStorage
+from app.main import create_app
+from app.routers.renders import RenderOut
+from app.settings import Environment, Settings
+from db import Paragraph, Render
+from tests.render_helpers import OTHER_STYLE_ID, STYLE_ID, add_book, delete_books
+from workers.render_worker import process_one
+
+IMAGE_BASE_URL = "http://testserver/img"
+# Synthetic book words look like "apia0p3w12": any of them in a response is leaked book text.
+BOOK_WORD = re.compile(r"\b\w+p\d+w\d+\b")
+
+
+@pytest.fixture
+def settings(database_url: str, tmp_path: Path) -> Settings:
+    return Settings(
+        env=Environment.TEST,
+        database_url=database_url,
+        storage_local_root=tmp_path,
+        image_base_url=IMAGE_BASE_URL,
+    )
+
+
+@pytest.fixture
+def book_id(settings: Settings, request: pytest.FixtureRequest) -> Iterator[str]:
+    tag = "api" + re.sub(r"[^a-z]", "", request.node.name.lower())[-12:]
+    book_id = asyncio.run(_add(settings, tag))
+    yield book_id
+    asyncio.run(_delete(settings, book_id))
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+async def _add(settings: Settings, tag: str) -> str:
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    try:
+        async with db.create_session_factory(engine)() as session:
+            return await add_book(
+                session, LocalStorage(settings.storage_local_root, Bucket.PRIVATE), tag
+            )
+    finally:
+        await engine.dispose()
+
+
+async def _delete(settings: Settings, book_id: str) -> None:
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    try:
+        await delete_books(engine, [book_id])
+    finally:
+        await engine.dispose()
+
+
+async def _work(settings: Settings) -> int:
+    """Run the worker until the queue is empty. Returns how many renders it processed."""
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    sessions = db.create_session_factory(engine)
+    images = LocalStorage(settings.storage_local_root, Bucket.IMAGES)
+    processed = 0
+    try:
+        while await process_one(sessions, build_router(settings), images):
+            processed += 1
+    finally:
+        await engine.dispose()
+    return processed
+
+
+async def _server_side(settings: Settings, render_id: str) -> tuple[str | None, list[str]]:
+    """The render's image prompt and its book's paragraphs: what must never reach a client."""
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    try:
+        async with db.create_session_factory(engine)() as session:
+            render = await session.get(Render, render_id)
+            assert render is not None
+            texts = await session.scalars(
+                select(Paragraph.text).where(Paragraph.book_id == render.book_id)
+            )
+            return render.image_prompt, list(texts)
+    finally:
+        await engine.dispose()
+
+
+def post(client: TestClient, book_id: str, seq: int = 15, **extra: object) -> httpx2.Response:
+    return client.post(
+        "/v1/renders", json={"book_id": book_id, "seq": seq, "style_id": STYLE_ID, **extra}
+    )
+
+
+def test_a_render_goes_from_queued_to_an_image(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    created = post(client, book_id)
+    assert created.status_code == 202
+    body = created.json()
+    assert body["status"] == "queued"
+    assert body["image_url"] is None
+    assert (body["book_id"], body["seq"], body["style_id"], body["variant"]) == (
+        book_id,
+        15,
+        STYLE_ID,
+        0,
+    )
+
+    assert asyncio.run(_work(settings)) == 1
+
+    done = client.get(f"/v1/renders/{body['render_id']}")
+    assert done.status_code == 200
+    assert done.json()["status"] == "done"
+    image_url = done.json()["image_url"]
+    assert re.fullmatch(rf"{IMAGE_BASE_URL}/renders/[0-9a-f]{{64}}\.png", image_url)
+
+    image = client.get(image_url.removeprefix("http://testserver"))
+    assert image.status_code == 200
+    assert image.headers["content-type"] == "image/png"
+    assert "immutable" in image.headers["cache-control"]
+    assert image.content == SCENE_PATH.read_bytes()
+
+
+def test_the_same_request_again_is_a_cache_hit(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    first = post(client, book_id, tweak="Make it  NIGHT").json()
+    queued_again = post(client, book_id, tweak="make it night")
+    assert queued_again.status_code == 202  # still in the queue: the same render, not a new one
+    assert queued_again.json()["render_id"] == first["render_id"]
+
+    assert asyncio.run(_work(settings)) == 1
+    hit = post(client, book_id, tweak=" make it night ")
+    assert hit.status_code == 200
+    assert hit.json()["render_id"] == first["render_id"]
+    assert hit.json()["status"] == "done"
+    assert hit.json()["tweak"] == "make it night"
+    assert asyncio.run(_work(settings)) == 0  # nothing new to draw
+
+
+def test_a_different_style_is_a_different_render(client: TestClient, book_id: str) -> None:
+    first = post(client, book_id).json()
+    other = client.post(
+        "/v1/renders", json={"book_id": book_id, "seq": 15, "style_id": OTHER_STYLE_ID}
+    ).json()
+    assert other["render_id"] != first["render_id"]
+
+
+def test_regenerate_adds_the_next_variant(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    first = post(client, book_id).json()
+    asyncio.run(_work(settings))
+    regenerated = client.post(f"/v1/renders/{first['render_id']}/regenerate")
+    assert regenerated.status_code == 202
+    assert regenerated.json()["variant"] == 1
+    assert regenerated.json()["render_id"] != first["render_id"]
+
+    asyncio.run(_work(settings))
+    done = client.get(f"/v1/renders/{regenerated.json()['render_id']}").json()
+    assert done["status"] == "done"
+    first_done = client.get(f"/v1/renders/{first['render_id']}").json()
+    assert done["image_url"] != first_done["image_url"]  # each variant has its own image
+
+
+def test_unknown_things_are_404(client: TestClient, book_id: str) -> None:
+    unknown_book = client.post(
+        "/v1/renders", json={"book_id": "bk_nope", "seq": 1, "style_id": STYLE_ID}
+    )
+    assert (unknown_book.status_code, unknown_book.json()) == (404, {"detail": "book not found"})
+    unknown_style = client.post(
+        "/v1/renders", json={"book_id": book_id, "seq": 1, "style_id": "st_nope"}
+    )
+    assert (unknown_style.status_code, unknown_style.json()) == (404, {"detail": "style not found"})
+    assert client.get("/v1/renders/rn_nope").status_code == 404
+    assert client.post("/v1/renders/rn_nope/regenerate").status_code == 404
+
+
+@pytest.mark.parametrize("seq", [0, -1, 21, 10_000])
+def test_positions_outside_the_book_are_422(client: TestClient, book_id: str, seq: int) -> None:
+    response = post(client, book_id, seq=seq)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "seq"]
+
+
+def test_bad_bodies_are_422(client: TestClient, book_id: str) -> None:
+    assert post(client, book_id, tweak="x" * 201).status_code == 422
+    assert post(client, book_id, prompt="draw anything").status_code == 422  # no extra fields
+
+
+def test_responses_never_carry_the_prompt_or_book_text(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    created = post(client, book_id, tweak="rain")
+    render_id = created.json()["render_id"]
+    asyncio.run(_work(settings))
+    responses = [
+        created,
+        post(client, book_id, tweak="rain"),
+        client.get(f"/v1/renders/{render_id}"),
+        client.post(f"/v1/renders/{render_id}/regenerate"),
+    ]
+    image_prompt, paragraphs = asyncio.run(_server_side(settings, render_id))
+    assert image_prompt
+    assert paragraphs
+
+    for response in responses:
+        assert set(response.json()) == set(RenderOut.model_fields)
+        text = response.text
+        assert image_prompt not in text
+        assert not BOOK_WORD.search(text)
+        assert not any(paragraph in text for paragraph in paragraphs)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/img/renders/" + "0" * 64 + ".png",  # not stored
+        "/img/epubs/" + "0" * 64 + ".epub",  # outside renders/
+        "/img/renders/../epubs/x.png",
+        "/img/renders/" + "0" * 64 + ".txt",
+        "/img/renders",
+    ],
+)
+def test_only_stored_render_images_are_served(client: TestClient, path: str) -> None:
+    assert client.get(path).status_code == 404

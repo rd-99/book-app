@@ -113,13 +113,28 @@ class ModelRouter:
 
         return await _run(self._embedding, call, "embedding", lambda result: result.usage)
 
-    async def render(self, request: ImageRequest) -> Routed[ImageResult]:
-        """Draw a scene. The one image job on the simple path (PRODUCT.md §10)."""
+    async def render(
+        self, request: ImageRequest, *, fallback_on_refusal: bool = True
+    ) -> Routed[ImageResult]:
+        """Draw a scene. The one image job on the simple path (PRODUCT.md §10).
+
+        With ``fallback_on_refusal=False`` a refusal raises ``RefusalError`` (with its attempts)
+        instead of trying the fallback, so the caller can rephrase first (§10 "Failure handling").
+        """
 
         async def call(adapter: ImageModel) -> ImageResult:
             return await adapter.render(request)
 
-        return await _run(self._image, call, "image", lambda result: result.usage)
+        stop_on = () if fallback_on_refusal else (RefusalError,)
+        return await _run(self._image, call, "image", lambda result: result.usage, stop_on)
+
+    def llm_model(self, role: LLMRole) -> ModelRef:
+        """The primary model for ``role``: what a render key records (§10 "Caching")."""
+        return self._llm[role].primary.model
+
+    @property
+    def image_model(self) -> ModelRef:
+        return self._image.primary.model
 
     def batch_llm(self, role: LLMRole) -> LLM:
         """The primary LLM for batch jobs. Batches don't fall back per call: the extraction
@@ -147,6 +162,7 @@ async def _run[A: _HasModel, R](
     call: Callable[[A], Awaitable[R]],
     role: str,
     usage_of: Callable[[R], Usage],
+    stop_on: tuple[type[FallbackError], ...] = (),
 ) -> Routed[R]:
     attempts: list[Attempt] = []
     adapters = [route.primary] if route.fallback is None else [route.primary, route.fallback]
@@ -162,6 +178,10 @@ async def _run[A: _HasModel, R](
             error.attempts = tuple(attempts)
             raise
         except FallbackError as error:
+            if isinstance(error, stop_on):
+                attempts.append(_attempt(adapter, _outcome(error), error.usage, started, error))
+                error.attempts = tuple(attempts)
+                raise
             failure = (_outcome(error), error.usage, str(error))
         else:
             attempts.append(_attempt(adapter, Outcome.OK, usage_of(result), started))

@@ -1,12 +1,14 @@
 """The ``bookapp`` command (PRODUCT.md §12 "Ingestion"): run by you on the server, not by users.
 
     bookapp ingest add path/to/book.epub
+    bookapp worker                          # process renders until stopped (Ctrl-C, SIGTERM)
 
-Exit codes: 0 added, 1 refused or failed, 2 bad usage.
+Exit codes: 0 added (or the worker stopped), 1 refused or failed, 2 bad usage.
 """
 
 import argparse
 import asyncio
+import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -19,6 +21,7 @@ from adapters.storage import Bucket, build_storage
 from app.settings import Settings, get_settings
 from pipeline.epub import ParseReport
 from pipeline.ingest import IngestRefusedError, IngestResult, ingest_epub
+from workers import render_worker
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -32,6 +35,10 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
     except ValidationError as error:
         _error(f"invalid settings: {error}")
         return EXIT_USAGE
+    if args.command == "worker":
+        logging.basicConfig(level=settings.log_level)
+        asyncio.run(render_worker.run(settings))
+        return EXIT_OK
     path: Path = args.path
     if not path.is_file():
         _error(f"no such file: {path}")
@@ -48,6 +55,7 @@ def _parser() -> argparse.ArgumentParser:
         "add", help="store, parse and add an EPUB to the catalog (PRODUCT.md §7)"
     )
     add.add_argument("path", type=Path, help="the EPUB file")
+    commands.add_parser("worker", help="process queued renders until stopped (PRODUCT.md §12)")
     return parser
 
 
