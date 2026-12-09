@@ -237,6 +237,16 @@ Notes:
 - **Kindle screenshots:** also read the footer ("Location 2345" or "42%") and use it as a hint to rank candidates.
 - **Two-page spreads:** OCR may read both pages, and the cutoff is the bottom of the right-hand page. This is consistent with the bottom-of-page rule.
 
+**How the matcher works** (added 2026-12-10, `pipeline/matcher.py`):
+- **The index covers the book as one stream of words**, so 5-word shingles run across paragraph breaks. Short dialogue paragraphs ("Stop." / "Make me.") would otherwise have no shingle at all. It's stored per book as 64-bit hashes with word positions (about 1 MB for a 90,000-word novel, no book text) and loaded into memory on first use. A book with no stored index is indexed in memory when it's first matched.
+- **Alignment is word by word.** A word counts as matched when it's equal to the book's word or one or two letters off (typos, OCR slips). Running headers and page numbers in the OCR text are just unmatched words; nothing is stripped.
+- **The score is the share of the input's words that matched.** High needs 0.8, medium 0.5 (`BOOKAPP_MATCH_*`, starting values).
+- **A photo needs 8 matched words; a typed phrase needs 4 of its 5 or more.** The caller says which it is.
+- **A short typed phrase with a typo has no intact shingle**, so inputs of up to 30 words that the index can't place are fuzzy-searched across the whole book.
+- **Several places that match about equally well** (within 85% of the best) are medium, up to 3 candidates. A page that merely contains a refrain still resolves to one place, because the rest of the page matches only there.
+- **The Kindle footer only orders those candidates**, and only when it separates them by more than 10% of the book: Kindle's percentage counts front and back matter that ingestion drops. It never raises confidence. A bare "Location 2345" is a rough estimate.
+- **Low returns no candidates.**
+
 #### The moment on the page (simple path, revised 2026-12-07)
 Snapping to beats is skipped for now, because beats come from the canon. The full design is in [DEFERRED.md](DEFERRED.md) §7 "Snap to boundaries".
 

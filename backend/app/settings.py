@@ -7,10 +7,13 @@ same container runs on the laptop (Docker Compose) and later on Cloud Run unchan
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Self
+from typing import TYPE_CHECKING, Literal, Self
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+if TYPE_CHECKING:
+    from pipeline.matcher import MatchThresholds
 
 # The dev Postgres from docker-compose.yml, reached from the host.
 LOCAL_DATABASE_URL = "postgresql+asyncpg://bookapp:bookapp@localhost:5432/bookapp"
@@ -63,9 +66,41 @@ class Settings(BaseSettings):
     image_aspect_ratio: str = "3:4"  # portrait, for an iPhone held upright (§11)
     image_resolution: Literal["1K", "2K", "4K"] = "1K"
 
+    # The matcher (PRODUCT.md §7 "Confidence -> UX"). Starting values; the locate eval tunes them.
+    # Share of the input's words that must match for high confidence, and to not be low.
+    match_high_confidence: float = Field(default=0.8, gt=0, le=1)
+    match_medium_confidence: float = Field(default=0.5, gt=0, le=1)
+    # Fewer matched words than this is low: a blurry photo, or a phrase that's mostly wrong.
+    match_min_words_photo: int = Field(default=8, ge=1)
+    match_min_words_phrase: int = Field(default=4, ge=1)
+    # Another place in the book is a rival candidate at this share of the best one's words.
+    match_rival_ratio: float = Field(default=0.85, gt=0, le=1)
+    # Books the matcher keeps in memory, a few MB each (§12 "Data stores").
+    match_max_books: int = Field(default=32, ge=1)
+
     @property
     def deployed(self) -> bool:
         return self.env in {Environment.STAGING, Environment.PRODUCTION}
+
+    @property
+    def match_thresholds(self) -> "MatchThresholds":
+        # Imported here: the pipeline reaches back to this module through db and the adapters.
+        from pipeline.matcher import MatchThresholds  # noqa: PLC0415
+
+        return MatchThresholds(
+            high=self.match_high_confidence,
+            medium=self.match_medium_confidence,
+            min_words_photo=self.match_min_words_photo,
+            min_words_phrase=self.match_min_words_phrase,
+            rival_ratio=self.match_rival_ratio,
+        )
+
+    @model_validator(mode="after")
+    def _match_bands_are_ordered(self) -> Self:
+        if self.match_medium_confidence > self.match_high_confidence:
+            msg = "BOOKAPP_MATCH_MEDIUM_CONFIDENCE can't be above BOOKAPP_MATCH_HIGH_CONFIDENCE"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _deployed_envs_set_their_database(self) -> Self:

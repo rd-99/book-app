@@ -34,3 +34,28 @@ def test_deployed_envs_require_an_absolute_storage_root(env: Environment) -> Non
 
 def test_local_storage_defaults_to_the_gitignored_data_dir() -> None:
     assert str(Settings(env=Environment.LOCAL).storage_local_root) == ".data/storage"
+
+
+def test_match_thresholds_default_to_the_matchers_own() -> None:
+    from pipeline.matcher import DEFAULT_THRESHOLDS  # noqa: PLC0415
+
+    assert Settings().match_thresholds == DEFAULT_THRESHOLDS
+    assert Settings().match_max_books == 32
+
+
+def test_match_thresholds_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BOOKAPP_MATCH_HIGH_CONFIDENCE", "0.9")
+    monkeypatch.setenv("BOOKAPP_MATCH_MEDIUM_CONFIDENCE", "0.6")
+    monkeypatch.setenv("BOOKAPP_MATCH_MIN_WORDS_PHOTO", "12")
+    monkeypatch.setenv("BOOKAPP_MATCH_MIN_WORDS_PHRASE", "5")
+    monkeypatch.setenv("BOOKAPP_MATCH_RIVAL_RATIO", "0.7")
+    thresholds = Settings().match_thresholds
+    assert (thresholds.high, thresholds.medium, thresholds.rival_ratio) == (0.9, 0.6, 0.7)
+    assert (thresholds.min_words_photo, thresholds.min_words_phrase) == (12, 5)
+
+
+def test_the_medium_band_cant_sit_above_the_high_band() -> None:
+    with pytest.raises(ValidationError, match="BOOKAPP_MATCH_MEDIUM_CONFIDENCE"):
+        Settings(match_high_confidence=0.5, match_medium_confidence=0.6)
+    with pytest.raises(ValidationError):
+        Settings(match_high_confidence=1.5)
