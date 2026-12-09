@@ -279,6 +279,30 @@ async def test_image_both_failing_raises_with_every_attempt_and_its_cost() -> No
     assert caught.value.usage == BILLED
 
 
+async def test_image_refusal_can_go_to_the_caller_to_rephrase_first() -> None:
+    primary = ScriptedImageModel("primary", RefusalError("declined", usage=BILLED))
+    fallback = ScriptedImageModel("fallback")
+    router = image_router_for(primary, fallback)
+    with pytest.raises(RefusalError) as caught:
+        await router.render(SCENE, fallback_on_refusal=False)
+    assert [a.outcome for a in caught.value.attempts] == [Outcome.REFUSAL]
+    assert caught.value.attempts[0].usage == BILLED
+    assert fallback.calls == 0
+
+
+async def test_image_other_failures_still_fall_back_when_refusals_dont() -> None:
+    primary = ScriptedImageModel("primary", ProviderError("503"))
+    fallback = ScriptedImageModel("fallback")
+    routed = await image_router_for(primary, fallback).render(SCENE, fallback_on_refusal=False)
+    assert routed.result.model == fallback.model
+
+
+def test_the_router_names_its_primary_models() -> None:
+    router = image_router_for(ScriptedImageModel("primary"), ScriptedImageModel("fallback"))
+    assert router.image_model.model == "primary"
+    assert router.llm_model(LLMRole.DIRECTOR).provider == "fake"
+
+
 def test_every_llm_role_needs_a_route() -> None:
     with pytest.raises(ValueError, match="director"):
         ModelRouter(

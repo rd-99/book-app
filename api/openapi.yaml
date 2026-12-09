@@ -38,8 +38,138 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Readiness'
+  /v1/renders:
+    post:
+      tags:
+      - renders
+      summary: Create Render
+      description: 'Ask for the image of a moment. Returns 200 with the image if this exact render already
+
+        exists, otherwise 202 and a render to poll.'
+      operationId: createRender
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenderRequest'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderOut'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderOut'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/renders/{render_id}:
+    get:
+      tags:
+      - renders
+      summary: Get Render
+      description: A render's status, and its image URL once it's done.
+      operationId: getRender
+      parameters:
+      - name: render_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Render Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderOut'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/renders/{render_id}/regenerate:
+    post:
+      tags:
+      - renders
+      summary: Regenerate Render
+      description: Draw the same moment again with a new seed, as the next variant.
+      operationId: regenerateRender
+      parameters:
+      - name: render_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Render Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderOut'
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderOut'
+          description: OK
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
+    ErrorOut:
+      properties:
+        detail:
+          type: string
+          title: Detail
+      type: object
+      required:
+      - detail
+      title: ErrorOut
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
     Health:
       properties:
         status:
@@ -69,3 +199,109 @@ components:
       - status
       - database
       title: Readiness
+    RenderOut:
+      properties:
+        render_id:
+          type: string
+          title: Render Id
+        book_id:
+          type: string
+          title: Book Id
+        seq:
+          type: integer
+          title: Seq
+        style_id:
+          type: string
+          title: Style Id
+        tweak:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Tweak
+          description: 'As used: lowercased, whitespace collapsed'
+        variant:
+          type: integer
+          title: Variant
+          description: 0 for the first image; Regenerate adds 1, 2, …
+        status:
+          $ref: '#/components/schemas/RenderStatus'
+        image_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image Url
+          description: Set once status is done
+      type: object
+      required:
+      - render_id
+      - book_id
+      - seq
+      - style_id
+      - tweak
+      - variant
+      - status
+      - image_url
+      title: RenderOut
+    RenderRequest:
+      properties:
+        book_id:
+          type: string
+          title: Book Id
+          description: The book, e.g. bk_7f3k9q2m4x
+        seq:
+          type: integer
+          minimum: 1.0
+          title: Seq
+          description: 'The reader''s position: a paragraph''s place in the book'
+        style_id:
+          type: string
+          title: Style Id
+          description: A preset style, e.g. st_anime
+        tweak:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Tweak
+          description: A one-off instruction for this image, e.g. 'make it night'
+      additionalProperties: false
+      type: object
+      required:
+      - book_id
+      - seq
+      - style_id
+      title: RenderRequest
+    RenderStatus:
+      type: string
+      enum:
+      - queued
+      - running
+      - done
+      - failed
+      title: RenderStatus
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError

@@ -1,0 +1,144 @@
+"""Renders (PRODUCT.md §12 "API surface": ``/renders``).
+
+A render is queued here and drawn by the render worker. Responses carry IDs, inputs, status and
+the image URL: never the image prompt or any book text (§12 licensing boundary).
+
+No accounts yet (RUT-11 is deferred), so these routes are open and accept any position in the
+book. The text window still never reads past ``seq`` (§8).
+"""
+
+from fastapi import APIRouter, Response, status
+from fastapi.exceptions import HTTPException, RequestValidationError
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.dependencies import ModelsDep, SessionDep, SettingsDep
+from app.settings import Settings
+from db import Render, RenderStatus
+from pipeline.render import (
+    MAX_TWEAK_LENGTH,
+    Moment,
+    UnknownBookError,
+    UnknownRenderError,
+    UnknownStyleError,
+    regenerate,
+    request_render,
+)
+from pipeline.window import CutoffNotFoundError
+
+router = APIRouter(prefix="/v1", tags=["renders"])
+
+
+class RenderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    book_id: str = Field(description="The book, e.g. bk_7f3k9q2m4x")
+    seq: int = Field(ge=1, description="The reader's position: a paragraph's place in the book")
+    style_id: str = Field(description="A preset style, e.g. st_anime")
+    tweak: str | None = Field(
+        default=None,
+        max_length=MAX_TWEAK_LENGTH,
+        description="A one-off instruction for this image, e.g. 'make it night'",
+    )
+
+
+class RenderOut(BaseModel):
+    render_id: str
+    book_id: str
+    seq: int
+    style_id: str
+    tweak: str | None = Field(description="As used: lowercased, whitespace collapsed")
+    variant: int = Field(description="0 for the first image; Regenerate adds 1, 2, …")
+    status: RenderStatus
+    image_url: str | None = Field(description="Set once status is done")
+
+
+class ErrorOut(BaseModel):
+    detail: str
+
+
+NOT_FOUND = {status.HTTP_404_NOT_FOUND: {"model": ErrorOut}}
+
+
+def _out(render: Render, settings: Settings) -> RenderOut:
+    image_url = None
+    if render.image_key is not None:
+        image_url = f"{settings.image_base_url.rstrip('/')}/{render.image_key}"
+    return RenderOut(
+        render_id=render.id,
+        book_id=render.book_id,
+        seq=render.cutoff_seq,
+        style_id=render.style_id,
+        tweak=render.tweak,
+        variant=render.variant,
+        status=render.status,
+        image_url=image_url,
+    )
+
+
+def _respond(render: Render, settings: Settings, response: Response) -> RenderOut:
+    # 200 when the image is ready (a cache hit), 202 while it's queued or being drawn.
+    if render.status is RenderStatus.DONE:
+        response.status_code = status.HTTP_200_OK
+    return _out(render, settings)
+
+
+@router.post(
+    "/renders",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={status.HTTP_200_OK: {"model": RenderOut}, **NOT_FOUND},
+)
+async def create_render(
+    body: RenderRequest,
+    session: SessionDep,
+    models: ModelsDep,
+    settings: SettingsDep,
+    response: Response,
+) -> RenderOut:
+    """Ask for the image of a moment. Returns 200 with the image if this exact render already
+    exists, otherwise 202 and a render to poll."""
+    moment = Moment(book_id=body.book_id, seq=body.seq, style_id=body.style_id, tweak=body.tweak)
+    try:
+        render = await request_render(session, models, moment)
+    except UnknownBookError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "book not found") from None
+    except UnknownStyleError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "style not found") from None
+    except CutoffNotFoundError:
+        error = {
+            "type": "value_error",
+            "loc": ("body", "seq"),
+            "msg": "not a position in this book",
+            "input": body.seq,
+        }
+        raise RequestValidationError([error]) from None
+    return _respond(render, settings, response)
+
+
+@router.get("/renders/{render_id}", responses=NOT_FOUND)
+async def get_render(render_id: str, session: SessionDep, settings: SettingsDep) -> RenderOut:
+    """A render's status, and its image URL once it's done."""
+    render = await session.get(Render, render_id)
+    if render is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "render not found")
+    return _out(render, settings)
+
+
+@router.post(
+    "/renders/{render_id}/regenerate",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={status.HTTP_200_OK: {"model": RenderOut}, **NOT_FOUND},
+)
+async def regenerate_render(
+    render_id: str,
+    session: SessionDep,
+    models: ModelsDep,
+    settings: SettingsDep,
+    response: Response,
+) -> RenderOut:
+    """Draw the same moment again with a new seed, as the next variant."""
+    try:
+        render = await regenerate(session, models, render_id)
+    except (UnknownRenderError, UnknownBookError, UnknownStyleError):
+        # The book or style can only vanish if it was removed after this render was made.
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "render not found") from None
+    return _respond(render, settings, response)

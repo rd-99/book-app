@@ -1,4 +1,4 @@
-# One image for the API and (later) the workers; the command picks the role.
+# One image for the API and the workers; the command picks the role.
 FROM python:3.13-slim AS base
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.10 /uv /uvx /usr/local/bin/
@@ -23,7 +23,8 @@ COPY . .
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev
 
-RUN useradd --system --uid 10001 --home-dir /app bookapp
+RUN useradd --system --uid 10001 --home-dir /app bookapp \
+    && mkdir -p /data/storage && chown bookapp /data/storage
 USER bookapp
 
 EXPOSE 8000

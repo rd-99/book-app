@@ -9,6 +9,11 @@ x-backend: &backend
     BOOKAPP_ENV: local
     BOOKAPP_LOG_LEVEL: INFO
     BOOKAPP_DATABASE_URL: postgresql+asyncpg://bookapp:bookapp@db:5432/bookapp
+    # The API serves images the worker stores, so both use one storage volume.
+    BOOKAPP_STORAGE_LOCAL_ROOT: /data/storage
+    BOOKAPP_IMAGE_BASE_URL: http://localhost:${BOOKAPP_API_PORT:-8000}/img
+  volumes:
+    - storage:/data/storage
 
 services:
   db:
@@ -48,5 +53,18 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Draws queued renders (PRODUCT.md §12 "Render workers").
+  worker:
+    <<: *backend
+    command: ["bookapp", "worker"]
+    healthcheck:
+      disable: true  # the image's check probes the API port, which the worker doesn't serve
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
+  storage:
