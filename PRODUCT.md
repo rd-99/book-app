@@ -831,6 +831,8 @@ No app update is needed, because the app only knows the domain names.
 ### API surface (v1, simple path)
 All under `/v1`, JSON, with bearer-token auth.
 
+*For now (2026-12-10):* no accounts and no auth. RUT-11's anonymous device tokens are skipped, because sign-in will come with OAuth, and the API is only used by its developer. Until then there's one built-in reader (`us_local`, created by a migration) and every request acts as it, so the library and progress work as specified. OAuth will swap the signed-in reader in at one dependency (`get_reader`); the tables and the API stay the same. Auth has to exist before the API is reachable from the internet (the Cloudflare Tunnel, slice 8).
+
 | Area | Endpoints |
 |---|---|
 | Account | `POST /devices` (creates the anonymous account, returns a token) · `DELETE /me` (delete my data) · `POST /push-tokens` · `POST /live-activity-tokens` |
@@ -846,7 +848,7 @@ All under `/v1`, JSON, with bearer-token auth.
 
 **How cutoffs are applied:**
 - A render's cutoff is its `seq`. The server accepts it only if it's a candidate that `locate` returned to this user, or at most their `furthest_seq` (re-reading an earlier moment).
-  - *For now (2026-12-09):* accounts are deferred (RUT-11), so there's no user and no `furthest_seq` yet, and the render routes accept any position in the book. The check comes back with accounts and progress (RUT-11, RUT-18). Spoiler safety doesn't depend on it: the text window still stops at `seq`.
+  - *For now (2026-12-09):* accounts are deferred (RUT-11), so the render routes accept any position in the book. Progress exists for the built-in reader (2026-12-10), but the check waits until `POST /renders` advances it. Spoiler safety doesn't depend on it: the text window still stops at `seq`.
   - `locate` is open for the same reason, and a stored PositionRequest isn't tied to a user yet. Per-account rate limits on it wait for accounts too.
 - The text window never goes past that `seq` (§8).
 - The client never sends a cutoff that the server trusts on its own.

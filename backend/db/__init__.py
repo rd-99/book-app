@@ -3,12 +3,14 @@
 from db.base import Base
 from db.catalog import Book, BookStatus, Chapter, PageMap, Paragraph
 from db.engine import create_engine, create_session_factory, ping
+from db.library import LOCAL_READER_ID, User, UserBook
 from db.model_calls import ModelCall, Step
 from db.positions import PositionInput, PositionRequest
 from db.renders import Render, RenderStatus, Style
 from db.shingles import ShingleIndex
 
 __all__ = [
+    "LOCAL_READER_ID",
     "Base",
     "Book",
     "BookStatus",
@@ -23,6 +25,8 @@ __all__ = [
     "ShingleIndex",
     "Step",
     "Style",
+    "User",
+    "UserBook",
     "create_engine",
     "create_session_factory",
     "ping",

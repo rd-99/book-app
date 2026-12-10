@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from adapters import ModelRouter
 from adapters.storage import Storage
 from app.settings import Settings
+from db import LOCAL_READER_ID
 from pipeline.matcher import Matcher
 
 
@@ -39,8 +40,15 @@ def get_matcher(request: Request) -> Matcher:
     return request.app.state.matcher
 
 
+def get_reader() -> str:
+    """The reader a request acts for. There are no accounts until sign-in comes with OAuth
+    (RUT-11's device tokens are skipped), so it's always the one built-in reader."""
+    return LOCAL_READER_ID
+
+
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 ModelsDep = Annotated[ModelRouter, Depends(get_models)]
 ImagesDep = Annotated[Storage, Depends(get_images)]
 MatcherDep = Annotated[Matcher, Depends(get_matcher)]
+ReaderDep = Annotated[str, Depends(get_reader)]

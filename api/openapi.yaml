@@ -38,6 +38,165 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Readiness'
+  /v1/catalog:
+    get:
+      tags:
+      - catalog
+      summary: Search Catalog
+      description: Find books to read by title or author. Lists only books that are ready.
+      operationId: searchCatalog
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+          description: Words from the title or an author
+          title: Q
+        description: Words from the title or an author
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/books/{book_id}:
+    get:
+      tags:
+      - catalog
+      summary: Get Book
+      description: A book's details and chapter list. No book text.
+      operationId: getBook
+      parameters:
+      - name: book_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Book Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookOut'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/library:
+    get:
+      tags:
+      - library
+      summary: List Library
+      description: The reader's books and how far they've got in each.
+      operationId: listLibrary
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryOut'
+    post:
+      tags:
+      - library
+      summary: Add To Library
+      description: 'Add a book to the reader''s library, not started. 201 when added; 200 when it was
+        there
+
+        already, unchanged.'
+      operationId: addToLibrary
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddToLibraryRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryBookOut'
+        '200':
+          description: Already in the library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryBookOut'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/library/{book_id}:
+    patch:
+      tags:
+      - library
+      summary: Update Library Book
+      description: 'Set how far the reader has got, including moving it back to fix a mistaken
+
+        confirmation.'
+      operationId: updateLibraryBook
+      parameters:
+      - name: book_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Book Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryBookOut'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/books/{book_id}/locate:
     post:
       tags:
@@ -193,6 +352,82 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
+    AddToLibraryRequest:
+      properties:
+        book_id:
+          type: string
+          title: Book Id
+          description: A ready book from the catalog, e.g. bk_7f3k9q2m4x
+      additionalProperties: false
+      type: object
+      required:
+      - book_id
+      title: AddToLibraryRequest
+    BookOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        title:
+          type: string
+          title: Title
+        authors:
+          items:
+            type: string
+          type: array
+          title: Authors
+        pages:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pages
+          description: Which print edition page numbers match, e.g. 'Pages match the 2023 Hardcover'.
+            None when the book has no page numbers, so page entry is hidden.
+        word_count:
+          type: integer
+          title: Word Count
+        chapters:
+          items:
+            $ref: '#/components/schemas/ChapterOut'
+          type: array
+          title: Chapters
+          description: Reading order, with their TOC titles
+      type: object
+      required:
+      - id
+      - title
+      - authors
+      - pages
+      - word_count
+      - chapters
+      title: BookOut
+    BookSummaryOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        title:
+          type: string
+          title: Title
+        authors:
+          items:
+            type: string
+          type: array
+          title: Authors
+        pages:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pages
+          description: Which print edition page numbers match, e.g. 'Pages match the 2023 Hardcover'.
+            None when the book has no page numbers, so page entry is hidden.
+      type: object
+      required:
+      - id
+      - title
+      - authors
+      - pages
+      title: BookSummaryOut
     CandidateOut:
       properties:
         seq:
@@ -218,6 +453,18 @@ components:
       - chapter
       - page
       title: CandidateOut
+    CatalogOut:
+      properties:
+        books:
+          items:
+            $ref: '#/components/schemas/BookSummaryOut'
+          type: array
+          title: Books
+          description: At most 20, by title
+      type: object
+      required:
+      - books
+      title: CatalogOut
     ChapterOut:
       properties:
         id:
@@ -281,6 +528,47 @@ components:
       required:
       - status
       title: Health
+    LibraryBookOut:
+      properties:
+        book:
+          $ref: '#/components/schemas/BookSummaryOut'
+        furthest_seq:
+          type: integer
+          title: Furthest Seq
+          description: The last paragraph read; 0 when not started
+        progress_label:
+          type: string
+          title: Progress Label
+          description: Where that is, e.g. '12. The Masquerade · p. 214', or with no page numbers '12.
+            The Masquerade · 40% in'; 'Not started' at 0
+        added_at:
+          type: string
+          format: date-time
+          title: Added At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - book
+      - furthest_seq
+      - progress_label
+      - added_at
+      - updated_at
+      title: LibraryBookOut
+    LibraryOut:
+      properties:
+        books:
+          items:
+            $ref: '#/components/schemas/LibraryBookOut'
+          type: array
+          title: Books
+          description: Most recently changed first
+      type: object
+      required:
+      - books
+      title: LibraryOut
     LocateOut:
       properties:
         request_id:
@@ -347,6 +635,18 @@ components:
       - chapter
       title: PositionInput
       description: How the reader said where they are (§7 "Resolving a position").
+    ProgressUpdate:
+      properties:
+        furthest_seq:
+          type: integer
+          minimum: 0.0
+          title: Furthest Seq
+          description: The last paragraph read, back or forward; 0 for not started
+      additionalProperties: false
+      type: object
+      required:
+      - furthest_seq
+      title: ProgressUpdate
     Readiness:
       properties:
         status:

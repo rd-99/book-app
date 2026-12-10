@@ -1,5 +1,5 @@
 """HTTP routers. Product endpoints go under ``/v1``; operational ones (``/healthz``) do not."""
 
-from app.routers import health, images, locate, renders
+from app.routers import catalog, health, images, library, locate, renders
 
-__all__ = ["health", "images", "locate", "renders"]
+__all__ = ["catalog", "health", "images", "library", "locate", "renders"]
