@@ -12,6 +12,7 @@ from fastapi.exceptions import HTTPException, RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.dependencies import ModelsDep, SessionDep, SettingsDep
+from app.routers.errors import NOT_FOUND
 from app.settings import Settings
 from db import Render, RenderStatus
 from pipeline.render import (
@@ -50,13 +51,6 @@ class RenderOut(BaseModel):
     variant: int = Field(description="0 for the first image; Regenerate adds 1, 2, …")
     status: RenderStatus
     image_url: str | None = Field(description="Set once status is done")
-
-
-class ErrorOut(BaseModel):
-    detail: str
-
-
-NOT_FOUND = {status.HTTP_404_NOT_FOUND: {"model": ErrorOut}}
 
 
 def _out(render: Render, settings: Settings) -> RenderOut:

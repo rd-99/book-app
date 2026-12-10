@@ -59,3 +59,10 @@ def test_the_medium_band_cant_sit_above_the_high_band() -> None:
         Settings(match_high_confidence=0.5, match_medium_confidence=0.6)
     with pytest.raises(ValidationError):
         Settings(match_high_confidence=1.5)
+
+
+def test_position_text_is_kept_for_90_days_unless_set() -> None:
+    assert Settings().position_text_retention_days == 90
+    assert Settings(position_text_retention_days=30).position_text_retention_days == 30
+    with pytest.raises(ValidationError):
+        Settings(position_text_retention_days=0)

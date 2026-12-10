@@ -38,6 +38,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Readiness'
+  /v1/books/{book_id}/locate:
+    post:
+      tags:
+      - locate
+      summary: Locate Position
+      description: 'Find where the reader is in the book, from text off the page, a typed phrase, a page
+
+        number, or a chapter and how far into it. Doesn''t move their progress.'
+      operationId: locatePosition
+      parameters:
+      - name: book_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Book Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocateOut'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/renders:
     post:
       tags:
@@ -152,6 +193,66 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
+    CandidateOut:
+      properties:
+        seq:
+          type: integer
+          title: Seq
+          description: The position to confirm, and the cutoff of a render made there
+        label:
+          type: string
+          title: Label
+          description: For the Confirm card, e.g. '12. The Masquerade · p. 214'
+        chapter:
+          $ref: '#/components/schemas/ChapterOut'
+        page:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Page
+          description: The print page, when the book has page numbers
+      type: object
+      required:
+      - seq
+      - label
+      - chapter
+      - page
+      title: CandidateOut
+    ChapterOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        order:
+          type: integer
+          title: Order
+          description: 1 for the book's first chapter, prologues included
+        title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Title
+          description: The table of contents' title, as written
+      type: object
+      required:
+      - id
+      - order
+      - title
+      title: ChapterOut
+    ChapterPoint:
+      type: string
+      enum:
+      - start
+      - middle
+      - end
+      title: ChapterPoint
+    Confidence:
+      type: string
+      enum:
+      - high
+      - medium
+      - low
+      title: Confidence
     ErrorOut:
       properties:
         detail:
@@ -180,6 +281,72 @@ components:
       required:
       - status
       title: Health
+    LocateOut:
+      properties:
+        request_id:
+          type: string
+          title: Request Id
+        confidence:
+          $ref: '#/components/schemas/Confidence'
+          description: 'high: one candidate to confirm. medium: candidates to choose from. low: none;
+            ask for a retake or another way in.'
+        candidates:
+          items:
+            $ref: '#/components/schemas/CandidateOut'
+          type: array
+          title: Candidates
+          description: Best first; empty when confidence is low
+      type: object
+      required:
+      - request_id
+      - confidence
+      - candidates
+      title: LocateOut
+    LocateRequest:
+      properties:
+        input:
+          $ref: '#/components/schemas/PositionInput'
+          description: photo and phrase are matched to the book's text; page and chapter are looked up
+        text:
+          anyOf:
+          - type: string
+            maxLength: 20000
+          - type: 'null'
+          title: Text
+          description: 'photo: the text read off the page, with its line breaks intact. phrase: at least
+            5 words as typed. page: the page number, e.g. ''214'' or ''xii''.'
+        footer_hint:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Footer Hint
+          description: 'photo only: a Kindle screenshot''s footer, e.g. ''Location 2345'' or ''42%'''
+        chapter_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Chapter Id
+          description: 'chapter only: e.g. c12'
+        point:
+          anyOf:
+          - $ref: '#/components/schemas/ChapterPoint'
+          - type: 'null'
+          description: 'chapter only: how far into the chapter'
+      additionalProperties: false
+      type: object
+      required:
+      - input
+      title: LocateRequest
+    PositionInput:
+      type: string
+      enum:
+      - photo
+      - phrase
+      - page
+      - chapter
+      title: PositionInput
+      description: How the reader said where they are (§7 "Resolving a position").
     Readiness:
       properties:
         status:

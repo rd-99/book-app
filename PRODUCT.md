@@ -247,6 +247,11 @@ Notes:
 - **The Kindle footer only orders those candidates**, and only when it separates them by more than 10% of the book: Kindle's percentage counts front and back matter that ingestion drops. It never raises confidence. A bare "Location 2345" is a rough estimate.
 - **Low returns no candidates.**
 
+**Page and chapter input** (added 2026-12-10, `pipeline/locate.py`):
+- **A page ends one paragraph before the next page starts.** The page map has no order of its own, so pages are ordered by the paragraph they start in, then by page number: two pages can start in the same long paragraph, and the first of them then adds nothing finished. The last page in the list ends with the chapter it starts in.
+- **A page number is high confidence** (an exact lookup, one card). A page the list doesn't have, or any page number on a book without a page list, is refused (422).
+- **Chapter + Start / Middle / End:** Start is the chapter's first paragraph, Middle its midpoint paragraph (rounded back), End its last. Always medium, so it's always confirmed.
+
 #### The moment on the page (simple path, revised 2026-12-07)
 Snapping to beats is skipped for now, because beats come from the canon. The full design is in [DEFERRED.md](DEFERRED.md) §7 "Snap to boundaries".
 
@@ -257,6 +262,8 @@ OCR text ─► fuzzy match ─► matched paragraphs on the page (first to last
 ```
 
 - **The Confirm card** shows the chapter and page, e.g. "Ch 12 · The Masquerade · p. 214". With no page list it shows the chapter and how far into it. There's no one-line description of the moment, because those came from the canon.
+  - *As built (2026-12-10):* the label is the chapter's TOC title as written, then the page: "12. The Masquerade · p. 214", or "12. The Masquerade · 40% in" (by paragraphs) with no page list. A chapter with no TOC title is "Chapter 12", counted from the book's first chapter. We don't prefix "Ch 12" to a title, because that count includes prologues and can disagree with the printed number.
+  - For matched text, the page shown is the one holding the paragraph before the cutoff: the cutoff paragraph often runs over onto the next page.
 - **Medium-confidence candidates** are distinct positions, each labeled the same way.
 - **Coarse inputs** (chapter + Start/Middle/End, or a page number) cut off at that point and never round forward into unread text.
 - `furthest_seq` records the last paragraph of the matched page.
@@ -818,6 +825,7 @@ No app update is needed, because the app only knows the domain names.
 
 - **Matching speed:** each book's shingle index is loaded into the matcher's memory the first time it's used (a few MB per book), so `locate` stays under 1 s (§7).
 - **Retention:** raw OCR text in PositionRequest is kept for 90 days to improve matching, then deleted. Renders are kept while any user has them saved.
+  - `bookapp maintenance purge-position-text` does the deleting (run it daily). It clears what the device sent (the text and the Kindle footer, for every input type) and keeps the row for the §13 metrics. `BOOKAPP_POSITION_TEXT_RETENTION_DAYS` sets the 90.
 - **Skipped for now:** the canon tables, beat embeddings, extraction artifacts, Edit and Look (see [DEFERRED.md](DEFERRED.md) §12).
 
 ### API surface (v1, simple path)
@@ -827,7 +835,7 @@ All under `/v1`, JSON, with bearer-token auth.
 |---|---|
 | Account | `POST /devices` (creates the anonymous account, returns a token) · `DELETE /me` (delete my data) · `POST /push-tokens` · `POST /live-activity-tokens` |
 | Catalog and library | `GET /catalog?q=` · `GET /library` · `POST /library` (add a book) · `PATCH /library/{book}` (edit progress, set style override) |
-| Locate | `POST /books/{book}/locate` `{input: photo\|phrase\|page\|chapter, text, footer_hint}` → candidates `{seq, label, page, confidence}` |
+| Locate | `POST /books/{book}/locate` `{input: photo\|phrase\|page\|chapter, text, footer_hint, chapter_id, point}` → `{request_id, confidence: high\|medium\|low, candidates: [{seq, label, chapter: {id, order, title}, page}]}`. `text` is the OCR text, the phrase or the page number; chapter input sends `chapter_id` and `point` (`start\|middle\|end`). Low is a 200 with no candidates. |
 | Renders | `POST /renders` `{book, seq, style, tweak}` → `{render_id, status}` (instant if cached) · `GET /renders/{id}` · `GET /renders/{id}/events` (SSE steps) · `POST /renders/{id}/regenerate` |
 | Moments | `GET /books/{book}/moments` · `PATCH /moments/{id}` (favorite, chosen variant) |
 | Styles | `GET /styles` · `POST /styles` (custom) |
@@ -839,6 +847,7 @@ All under `/v1`, JSON, with bearer-token auth.
 **How cutoffs are applied:**
 - A render's cutoff is its `seq`. The server accepts it only if it's a candidate that `locate` returned to this user, or at most their `furthest_seq` (re-reading an earlier moment).
   - *For now (2026-12-09):* accounts are deferred (RUT-11), so there's no user and no `furthest_seq` yet, and the render routes accept any position in the book. The check comes back with accounts and progress (RUT-11, RUT-18). Spoiler safety doesn't depend on it: the text window still stops at `seq`.
+  - `locate` is open for the same reason, and a stored PositionRequest isn't tied to a user yet. Per-account rate limits on it wait for accounts too.
 - The text window never goes past that `seq` (§8).
 - The client never sends a cutoff that the server trusts on its own.
 - **The image prompt and the text window are never returned** (licensing boundary).
