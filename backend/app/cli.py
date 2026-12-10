@@ -3,8 +3,10 @@
     bookapp ingest add path/to/book.epub
     bookapp worker                          # process renders until stopped (Ctrl-C, SIGTERM)
     bookapp render <book_id> <seq> --style anime    # draw one moment now (app/render_cli.py)
+    bookapp maintenance purge-position-text # delete locate text past its retention (§12)
 
-Exit codes: 0 done (added, drawn, or the worker stopped), 1 refused or failed, 2 bad usage.
+Exit codes: 0 done (added, drawn, purged, or the worker stopped), 1 refused or failed, 2 bad
+usage.
 """
 
 import argparse
@@ -23,6 +25,7 @@ from app.render_cli import DEFAULT_OUT_DIR, RenderArgs, RenderCommandError, rend
 from app.settings import Settings, get_settings
 from pipeline.epub import ParseReport
 from pipeline.ingest import IngestRefusedError, IngestResult, ingest_epub
+from pipeline.locate import purge_position_text
 from workers import render_worker
 
 EXIT_OK = 0
@@ -43,6 +46,8 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
         return EXIT_OK
     if args.command == "render":
         return _render(args, settings)
+    if args.command == "maintenance":
+        return asyncio.run(_purge_position_text(settings))
     path: Path = args.path
     if not path.is_file():
         _error(f"no such file: {path}")
@@ -78,6 +83,12 @@ def _parser() -> argparse.ArgumentParser:
         "--record-fixtures",
         action="store_true",
         help="save the prompt writer's answers as fake-LLM fixtures (BOOKAPP_FAKE_FIXTURES_DIR)",
+    )
+    maintenance = commands.add_parser("maintenance", help="housekeeping, run on a schedule")
+    maintenance_commands = maintenance.add_subparsers(dest="maintenance_command", required=True)
+    maintenance_commands.add_parser(
+        "purge-position-text",
+        help="delete what readers sent to locate once it's past its retention (PRODUCT.md §12)",
     )
     return parser
 
@@ -118,13 +129,34 @@ async def _ingest_add(path: Path, settings: Settings) -> int:
         _error(f"not added: {error}")
         return EXIT_FAILED
     except OSError as error:
-        where = make_url(database_url).render_as_string(hide_password=True)
-        _error(f"can't reach Postgres at {where} ({error}). Is `docker compose up -d db` running?")
+        _error(_unreachable(database_url, error))
         return EXIT_FAILED
     finally:
         await engine.dispose()
     _print(_result_lines(result))
     return EXIT_OK
+
+
+async def _purge_position_text(settings: Settings) -> int:
+    days = settings.position_text_retention_days
+    database_url = settings.database_url.get_secret_value()
+    engine = db.create_engine(database_url)
+    try:
+        async with db.create_session_factory(engine)() as session:
+            cleared = await purge_position_text(session, days)
+    except OSError as error:
+        _error(_unreachable(database_url, error))
+        return EXIT_FAILED
+    finally:
+        await engine.dispose()
+    requests = "request" if cleared == 1 else "requests"
+    _print([f"Deleted the text of {cleared:,} position {requests} older than {days} days."])
+    return EXIT_OK
+
+
+def _unreachable(database_url: str, error: OSError) -> str:
+    where = make_url(database_url).render_as_string(hide_password=True)
+    return f"can't reach Postgres at {where} ({error}). Is `docker compose up -d db` running?"
 
 
 def _result_lines(result: IngestResult) -> list[str]:

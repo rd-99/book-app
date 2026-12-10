@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     match_rival_ratio: float = Field(default=0.85, gt=0, le=1)
     # Books the matcher keeps in memory, a few MB each (§12 "Data stores").
     match_max_books: int = Field(default=32, ge=1)
+    # What readers' devices send to locate (OCR text, typed phrases) is deleted after this many
+    # days by `bookapp maintenance purge-position-text` (§12 "Retention").
+    position_text_retention_days: int = Field(default=90, ge=1)
 
     @property
     def deployed(self) -> bool:
