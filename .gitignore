@@ -37,4 +37,6 @@ ios/*.xcodeproj/
 
 # Book files (licensed text never goes into the repo)
 *.epub
+# OCR of real pages: local test inputs only
+/vision_texts/
 .hypothesis/
