@@ -178,6 +178,20 @@ def test_repeated_text_is_medium_with_each_place_as_a_candidate() -> None:
     assert {c.confidence for c in result.candidates} == {1.0}
 
 
+def test_matches_that_end_in_the_same_paragraph_are_one_candidate() -> None:
+    """The position is the last paragraph, so a second one there would be the same choice twice."""
+    start, end = "Stay with me until", "the morning comes, my love."
+    texts = [
+        *book_text()[:9],
+        f"{book_text()[9]} {start}",
+        f"{end} {page(11, 16)} {start} {end}",  # the phrase runs into this, then repeats in it
+    ]
+    index = BookIndex.build("bk_twice", enumerate(texts, start=1))
+    result = match(index, f"{start} {end}", kind=MatchInput.PHRASE)
+    assert only(result).last_seq == 11
+    assert result.band is Confidence.HIGH
+
+
 def test_repeated_text_with_the_page_around_it_is_high() -> None:
     result = match(book(epigraph_at=EPIGRAPHS), ocr(page(247, 253, epigraph_at=EPIGRAPHS), 5))
     assert result.band is Confidence.HIGH
