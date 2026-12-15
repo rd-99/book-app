@@ -29,6 +29,8 @@ docs/           guides
 ## Commands
 **iOS** (Xcode 26.5, XcodeGen 2.48):
 ```bash
+cd ios && ./scripts/check.sh          # the full check: lint, generate, clean build, every test; our warnings fail it
+cd ios && ./scripts/check.sh --fast   # lint and package tests on the Mac only (seconds, no Simulator)
 cd ios && xcodegen generate
 xcodebuild -scheme BookApp -destination 'platform=iOS Simulator,name=iPhone 17' build test
 cd ios/Packages/Core && swift test          # one package on its own
