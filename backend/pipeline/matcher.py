@@ -379,7 +379,8 @@ def _merge(spans: list[_Span], query_length: int) -> list[_Span]:
 def _candidates(
     index: BookIndex, spans: Iterable[_Span], query_length: int
 ) -> tuple[Candidate, ...]:
-    found: dict[tuple[int, int], Candidate] = {}
+    # One per last paragraph: that's the position the reader picks, so two would look the same.
+    found: dict[int, Candidate] = {}
     for span in spans:
         candidate = Candidate(
             first_seq=index.seq_at(span.b_first),
@@ -387,7 +388,7 @@ def _candidates(
             confidence=round(min(1.0, span.matched / query_length), 3),
             matched_words=span.matched,
         )
-        found.setdefault((candidate.first_seq, candidate.last_seq), candidate)
+        found.setdefault(candidate.last_seq, candidate)
     return tuple(found.values())
 
 
