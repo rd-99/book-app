@@ -5,6 +5,8 @@ Rules (PRODUCT.md section 7):
   markup is flattened. One ``<br>`` is a space; two or more in a row (a blank line) end the
   block, so verse written as one ``<p>`` per canto splits into its verse paragraphs.
 - Headings (``h1``-``h6``) are kept apart: chapter titles come from the TOC.
+- A body block whose class says it's a chapter title (``<p class="chapter">``) is marked, for
+  books with no TOC and no headings.
 - Scene breaks: ``<hr>``, a block made only of ornament characters (``* * *``, ``#``, ``~``),
   or a text-free block whose class names a break or ornament (Vellum's ``ornamental-break``,
   ``implicit-break``). The break is recorded on the next block.
@@ -18,7 +20,7 @@ from dataclasses import dataclass, field
 
 from lxml import etree
 
-from pipeline.epub.package import collapse, epub_types, html_parser, localname, xml_parser
+from pipeline.epub.package import collapse, epub_types, localname, parse_xhtml
 from pipeline.normalize import normalize
 
 BLOCK_TAGS = frozenset(
@@ -50,6 +52,9 @@ MATTER_TYPES = frozenset(
 )  # fmt: skip
 NOTE_TYPES = frozenset({"footnote", "endnote", "rearnote", "note", "noteref", "backlink"})
 
+_TITLE_CLASSES = frozenset(
+    {"chapter", "chapter-title", "chapter_title", "chaptertitle", "chapter-heading", "chapterhead"}
+)
 _BREAK_CLASS = re.compile(r"break|ornament|dinkus|separator|divider", re.IGNORECASE)
 _NOT_BREAK_CLASS = re.compile(r"page|no-?break|line-?break|word-?break|keep", re.IGNORECASE)
 _SENTENCE_PUNCTUATION = frozenset(".?!,;:'\"()[]{}")
@@ -62,6 +67,7 @@ class Block:
     anchors: list[str]
     break_before: bool
     semantic: str | None  # nearest STORY_TYPES / MATTER_TYPES value, if any
+    chapter_title: bool = False  # body text with a chapter title's class
 
 
 @dataclass(slots=True)
@@ -77,17 +83,6 @@ class _Anchor(str):
 
 
 _BR = object()
-
-
-def parse_document(data: bytes) -> etree._Element | None:
-    """Strict XML first; sloppy files (``&nbsp;`` without a DTD, bad nesting) parse as HTML."""
-    try:
-        return etree.fromstring(data, xml_parser())
-    except etree.XMLSyntaxError:
-        try:
-            return etree.fromstring(data, html_parser())
-        except etree.XMLSyntaxError:
-            return None
 
 
 def is_ornament(text: str) -> bool:
@@ -131,6 +126,7 @@ class _Extractor:
         self.pending_anchors: list[str] = []
         self.pending_break = False
         self.heading_level = 0
+        self.chapter_title = False
 
     def run(self, root: etree._Element) -> Document:
         self.walk(root, None)
@@ -173,6 +169,7 @@ class _Extractor:
                 self.pending_anchors.extend(_ids(element))
                 self.pending_break = True
                 return
+            self.chapter_title = _has_title_class(element)
         if anchor:
             self.buffer.append(_Anchor(anchor))
         outer_level = self.heading_level
@@ -184,6 +181,7 @@ class _Extractor:
             self.add_text(child.tail, semantic)
         if block:
             self.flush()
+            self.chapter_title = False
         self.heading_level = outer_level
 
     @staticmethod
@@ -236,10 +234,19 @@ class _Extractor:
                     anchors=self.pending_anchors,
                     break_before=self.pending_break,
                     semantic=semantic,
+                    chapter_title=self.chapter_title,
                 )
             )
             self.pending_anchors = []
             self.pending_break = False
+
+
+def _has_title_class(element: etree._Element) -> bool:
+    """A chapter title's class, on the block with the text and not on a wrapper around it."""
+    classes = (element.get("class") or "").lower().split()
+    return not _TITLE_CLASSES.isdisjoint(classes) and not any(
+        localname(child) in BLOCK_TAGS for child in element.iterdescendants()
+    )
 
 
 def _ids(element: etree._Element) -> list[str]:
@@ -252,7 +259,7 @@ def extract(path: str, data: bytes, landmarks: dict[str | None, str]) -> Documen
     ``landmarks`` maps element ids (None for the whole document) to OPF guide or nav
     landmark types, which count like an ``epub:type`` on that element.
     """
-    root = parse_document(data)
+    root = parse_xhtml(data)
     if root is None:
         return None
     return _Extractor(path, landmarks).run(root)

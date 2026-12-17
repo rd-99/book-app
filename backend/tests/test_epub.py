@@ -136,6 +136,21 @@ def test_toc_problems_are_warnings() -> None:
     )
 
 
+def test_no_toc_or_headings_falls_back_to_chapter_classes() -> None:
+    docs = [
+        Doc(
+            f"ch{n}.xhtml",
+            f'<div class="chapter"><p class="calibre3 chapter">CHAPTER {n}</p>'
+            f"{paragraphs(f'c{n}')}</div>",
+        )
+        for n in (1, 2, 3)
+    ]
+    book = parse_epub(build_epub([Doc("title.xhtml", "<p>A Test Book</p>"), *docs]))
+    assert titles(book) == ["CHAPTER 1", "CHAPTER 2", "CHAPTER 3"]
+    assert book.report.paragraph_count == 30  # the titles aren't paragraphs
+    assert book.report.ok
+
+
 def test_no_toc_falls_back_to_headings() -> None:
     docs = [Doc(f"ch{n}.xhtml", f"<h2>Part {n}</h2>{paragraphs(f'c{n}', 10)}") for n in (1, 2, 3)]
     book = parse_epub(build_epub([Doc("title.xhtml", "<h1>A Test Book</h1>"), *docs]))
@@ -200,30 +215,37 @@ def test_non_linear_spine_items_are_dropped() -> None:
     assert excluded(book) == {"Chapter 2": "not in the linear reading order"}
 
 
-def story(labels: list[str]) -> bytes:
-    """One file per label, each with 10 paragraphs of 40 words."""
-    docs = [Doc(f"s{i}.xhtml", paragraphs(f"s{i}")) for i in range(len(labels))]
+def story(labels: list[str], short: tuple[str, ...] = ()) -> bytes:
+    """One file per label, each with 10 paragraphs of 40 words (1 paragraph for ``short``)."""
+    docs = [
+        Doc(f"s{i}.xhtml", paragraphs(f"s{i}", 1 if label in short else 10))
+        for i, label in enumerate(labels)
+    ]
     return build_epub(docs, [(label, f"s{i}.xhtml") for i, label in enumerate(labels)])
+
+
+def numbered(count: int, word: str = "Chapter") -> list[str]:
+    return [f"{word} {n}" for n in range(1, count + 1)]
 
 
 @pytest.mark.parametrize(
     ("labels", "kept", "reason"),
     [
         pytest.param(
-            ["Chapter 1", "Chapter 2", "Chapter 3", "Chapter 1", "Chapter 2"],
-            3,
+            [*numbered(20), "Chapter 1", "Chapter 2"],
+            20,
             "a teaser of another book (chapter numbering restarts)",
             id="numbering-restarts",
         ),
         pytest.param(
-            ["One", "Two", "Three", "Sneak Peek: The Next Book", "One"],
-            3,
+            [*numbered(20), "Sneak Peek: The Next Book", "One"],
+            20,
             "a teaser of another book",
             id="teaser-title",
         ),
         pytest.param(
-            ["1", "2", "Epilogue", "Acknowledgments", "Chapter 1"],
-            3,
+            [*numbered(20), "Epilogue", "Acknowledgments", "Chapter 1"],
+            21,
             "back matter",
             id="chapter-after-back-matter",
         ),
@@ -255,12 +277,47 @@ def test_teasers_are_dropped(labels: list[str], kept: int, reason: str) -> None:
         ),
         pytest.param(["Canto I", "Canto II", "Canto III", "Canto II", "Canto V"], id="toc-typo"),
         pytest.param(["Prologue", "The Ball", "Into the Woods", "Epilogue"], id="titled-chapters"),
+        pytest.param([*numbered(4, "Letter"), *numbered(24)], id="letters-then-chapters"),
+        pytest.param([*numbered(20), "Letter 1", "Letter 2"], id="letters-after-the-chapters"),
+        pytest.param([*numbered(20), "Author's Note", "Epilogue"], id="epilogue-after-matter"),
+        pytest.param(["Before", *numbered(4)], id="titled-opening"),
+        pytest.param(["The Ball", "The Woods", "Interlude", "Home"], id="interlude-after-titles"),
+        pytest.param(["The Ball", "The Woods", "7 Days Later", "Home"], id="title-with-a-number"),
+        pytest.param([*numbered(3), "Notes on a Ball", "Home", "The End"], id="title-like-matter"),
+        pytest.param([*numbered(3), "Read On", *numbered(3)], id="title-like-a-teaser"),
+        pytest.param(
+            ["The Beginning", *numbered(3), "The End", *numbered(3)], id="parts-without-numbers"
+        ),
+        pytest.param(
+            [label for n in range(9) for label in (f"Novel {'ABCDEFGHI'[n]}", *numbered(5))],
+            id="nine-novels-in-one-file",  # the last one is a small part of the file
+        ),
     ],
 )
 def test_story_sections_are_all_kept(labels: list[str]) -> None:
     book = parse_epub(story(labels))
     assert titles(book) == labels
     assert book.report.excluded == ()
+
+
+def test_short_matter_inside_the_story_is_dropped_alone() -> None:
+    labels = ["Novel A", *numbered(5), "About the Author", "Novel B", *numbered(5)]
+    book = parse_epub(story(labels, short=("About the Author",)))
+    assert titles(book) == [label for label in labels if label != "About the Author"]
+    assert excluded(book) == {"About the Author": "front or back matter"}
+
+
+def test_notes_to_the_reader_are_not_the_first_chapter() -> None:
+    notes = ["Letter to the Reader", "A Letter to My Readers", "Letter from the Publisher"]
+    book = parse_epub(story([*notes, *numbered(3)]))
+    assert titles(book) == numbered(3)
+    assert excluded(book) == dict.fromkeys(notes, "front matter")
+
+
+def test_a_short_unknown_section_before_the_first_chapter_is_dropped() -> None:
+    book = parse_epub(story(["A Test Book", *numbered(3)], short=("A Test Book",)))
+    assert titles(book) == numbered(3)
+    assert excluded(book) == {"A Test Book": "before the first chapter"}
 
 
 def test_everything_matter_is_a_problem() -> None:
@@ -352,6 +409,38 @@ def test_sloppy_xhtml_parses_as_html() -> None:
     assert first_chapter(book) == ["Alpha beta", "Gamma delta"]
 
 
+XHTML_HEAD = '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+CLEAN = f"{XHTML_HEAD}<p>“Café”</p></body></html>"
+SLOPPY = f"{XHTML_HEAD}<p>“Café”</body></html>"
+
+
+@pytest.mark.parametrize(
+    ("text", "declared", "actual"),
+    [
+        pytest.param(CLEAN, None, "cp1252", id="undeclared"),
+        pytest.param(CLEAN, "utf-8", "cp1252", id="wrongly-declared"),
+        pytest.param(CLEAN, "iso-8859-1", "cp1252", id="declared-as-latin-1"),
+        pytest.param(SLOPPY, "windows-1252", "cp1252", id="declared-and-sloppy"),
+        pytest.param(CLEAN, "utf-16", "utf-16", id="utf-16"),
+        pytest.param(CLEAN, "utf-16", "utf-8", id="utf-8-declared-as-utf-16"),
+        pytest.param(SLOPPY, None, "utf-8", id="sloppy-utf-8"),
+    ],
+)
+def test_text_encodings(text: str, declared: str | None, actual: str) -> None:
+    declaration = f'<?xml version="1.0" encoding="{declared}"?>' if declared else ""
+    raw = (declaration + text).encode(actual)
+    docs = [Doc("one.xhtml", raw=raw), Doc("two.xhtml", paragraphs("filler", 30))]
+    book = parse_epub(build_epub(docs, [("Chapter 1", "one.xhtml"), ("Chapter 2", "two.xhtml")]))
+    assert first_chapter(book) == ["“Café”"]
+
+
+def test_one_bad_byte_does_not_change_the_encoding() -> None:
+    raw = f"{XHTML_HEAD}<p>“Café” X</p></body></html>".encode().replace(b"X", b"\xff")
+    docs = [Doc("one.xhtml", raw=raw), Doc("two.xhtml", paragraphs("filler", 30))]
+    book = parse_epub(build_epub(docs, [("Chapter 1", "one.xhtml"), ("Chapter 2", "two.xhtml")]))
+    assert first_chapter(book)[0].startswith("“Café”")
+
+
 def test_external_entities_are_never_loaded(tmp_path: Path) -> None:
     secret = tmp_path / "secret.txt"
     secret.write_text("TOPSECRET")
@@ -429,6 +518,32 @@ def test_a_tiny_book_fails_the_self_check() -> None:
     assert book.report.problems == ("only 2 words of story text",)
 
 
+def book_missing_its_first_toc_entry(lead_paragraphs: int) -> ParsedBook:
+    """20 chapters of 400 words, after a lead that no TOC entry points to."""
+    docs = [Doc("lead.xhtml", paragraphs("lead", lead_paragraphs))]
+    docs += [Doc(f"ch{n}.xhtml", paragraphs(f"c{n}")) for n in range(1, 21)]
+    return parse_epub(build_epub(docs, [(f"Chapter {n}", f"ch{n}.xhtml") for n in range(1, 21)]))
+
+
+def test_losing_text_that_may_be_story_fails_the_self_check() -> None:
+    report = book_missing_its_first_toc_entry(lead_paragraphs=60).report
+    assert report.problems == (
+        "2,400 words that may be story were left out (23% of the book's text)",
+    )
+
+
+def test_losing_a_little_text_that_may_be_story_is_a_warning() -> None:
+    report = book_missing_its_first_toc_entry(lead_paragraphs=12).report
+    assert report.ok
+    assert report.warnings == ("480 words that may be story were left out (6% of the book's text)",)
+
+
+def test_leaving_out_more_than_is_kept_fails_the_self_check() -> None:
+    docs = [Doc("ch1.xhtml", paragraphs("c1", 30)), Doc("notes.xhtml", paragraphs("n", 40))]
+    report = parse_epub(build_epub(docs, [("1", "ch1.xhtml"), ("Notes", "notes.xhtml")])).report
+    assert report.problems == ("1,600 words were left out, more than the 1,200 that were kept",)
+
+
 def zip_of(files: dict[str, str]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
@@ -442,6 +557,21 @@ NO_ROOTFILE = f"<container xmlns='{CONTAINER_NS}'><rootfiles/></container>"
 ROOTFILE = f"<container xmlns='{CONTAINER_NS}'><rootfiles><rootfile full-path='p.opf'/>"
 ROOTFILE += "</rootfiles></container>"
 NO_SPINE = "<package xmlns='http://www.idpf.org/2007/opf'><manifest/></package>"
+
+
+def test_invalid_package_xml_is_repaired() -> None:
+    """Unescaped "&" and HTML entities, the usual mistakes in hand-made EPUBs."""
+    buffer = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(three_chapters(version=2))) as source,
+        zipfile.ZipFile(buffer, "w") as target,
+    ):
+        for name in source.namelist():
+            data = source.read(name).replace(b"A Test Book", b"Salt & Caf&eacute;s &#8212; &amp;c")
+            target.writestr(name, data.replace(b"Chapter 2", b"Salt & Pepper"))
+    book = parse_epub(buffer.getvalue())
+    assert book.title == "Salt & Cafés — &c"
+    assert titles(book) == ["Chapter 1", "Salt & Pepper", "Chapter 3"]
 
 
 @pytest.mark.parametrize(

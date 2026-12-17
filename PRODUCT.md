@@ -181,12 +181,17 @@ EPUB
 ```
 
 **Parser rules** (added 2026-11-29, from three test files: a Vellum romance, a Gutenberg verse edition and an Internet Archive scan):
-- **Chapters come from TOC entries, not files.** Each entry starts a chapter at its anchor, so one file can hold several chapters. A file with no TOC entry continues the chapter before it. With no TOC, the book's top-level headings start chapters.
-- **Where the story starts and ends.** It starts at the first chapter-like section; front matter before it is dropped. It ends at the first back-matter section after that (acknowledgements, "about the author", "also by"), at a teaser title ("Sneak peek", "Excerpt"), or where chapter numbering restarts at 1 without a new part or an epilogue (a teaser of another book). Sections tagged as matter with `epub:type`/`role` or an OPF landmark are dropped wherever they are. Every exclusion is listed in the self-check report with its reason.
+- **Chapters come from TOC entries, not files.** Each entry starts a chapter at its anchor, so one file can hold several chapters. A file with no TOC entry continues the chapter before it. With no TOC, the book's top-level headings start chapters, or text with a chapter title's class (`class="chapter"`) when there are no such headings.
+- **Where the story starts and ends** (changed 2026-12-17). When in doubt, text is kept: an extra letter does little harm, a missing chapter a lot.
+  - It starts at the first chapter-like section, or at a section before it that has at least 150 words and isn't labelled as matter ("Before"). Front matter is dropped.
+  - It ends at a back-matter section (acknowledgements, "about the author", "also by"), at a teaser title ("Sneak peek", "Excerpt"), or where chapter numbering restarts at 1 without a new part or an epilogue (a teaser of another book). But only if at most 15% of the story's words, and no epilogue, come after that point. Otherwise it's a second novel in the file, unnumbered parts, or a chapter called "Notes on a Scandal", and the story goes on.
+  - Letters, cantos and acts are numbered apart from chapters, so "Letter 4" then "Chapter 1" is not a restart.
+  - Sections tagged as matter with `epub:type`/`role` or an OPF landmark are dropped wherever they are. Every exclusion is listed in the self-check report with its reason.
 - **A blank line ends a paragraph.** Two or more `<br>` in a row split a block, so verse written as one `<p>` per canto becomes its verse paragraphs.
 - **IDs:** `c{chapter}.p{nnn}`, both 1-based; `seq` is global and starts at 1, so `furthest_seq = 0` means nothing read yet. The same file always gives the same IDs.
 - **Pages:** a print page maps to the paragraph it starts in, so the page before ends one paragraph earlier (it never includes a paragraph the page only starts). `page_source` comes from the EPUB's `dc:source` or `pageBreakSource`, or "Print edition" when the EPUB has a page list but doesn't say which.
-- **Self-check failures** (the book must not be ingested): no chapters found, under 1,000 words of story, or no paragraph structure (median paragraph over 250 words). OCR scans with one block per page fail here; use a clean EPUB of the same book instead.
+- **Damaged files:** package XML with unescaped `&` or HTML entities is repaired, sloppy XHTML is read as HTML, and text that isn't UTF-8 is read in its declared encoding or Windows-1252, so quotes and accents still match the reader's page.
+- **Self-check failures** (the book must not be ingested): no chapters found, under 1,000 words of story, over 20% of the book's words left out without a label that says they're matter, more words left out than kept, or no paragraph structure (median paragraph over 250 words). Losing over 5% without such a label is a warning. OCR scans with one block per page fail here; use a clean EPUB of the same book instead.
 
 **Text normalization.** The same normalization runs on book text, OCR text and typed text, so they compare cleanly:
 - curly quotes and apostrophes → straight
