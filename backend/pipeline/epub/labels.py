@@ -10,8 +10,8 @@ class LabelKind(StrEnum):
     CHAPTER = "chapter"  # "Chapter 12", "12. Ava", "XII", "Prologue", "Canto IV"
     PART = "part"  # "Part Two", "Book III": restarts chapter numbering
     EPILOGUE = "epilogue"  # story, and may restart numbering ("Epilogue", then "I", "II")
-    TEASER = "teaser"  # "Sneak Peek", "Excerpt from ...": the book has ended
-    MATTER = "matter"  # front or back matter; after the story starts, the book has ended
+    TEASER = "teaser"  # "Sneak Peek", "Excerpt from ...": same
+    MATTER = "matter"  # front or back matter; the book has ended if little follows it
     ASIDE = "aside"  # matter that can sit between chapters (maps, cast lists): just dropped
 
 
@@ -43,8 +43,11 @@ _MATTER = re.compile(
     r"|afterword|postscript|appendix|glossary|bibliography|index|notes|endnotes|footnotes"
     r"|meet the author|discussion questions)\b"
     r"|^about (the )?(book|author|authors|translator|illustrator|publisher|series)\b"
+    r"|\bproject gutenberg.*\blicen[cs]e\b"
     r"|\bbooks by\b|^other (books|titles|works)\b|^more (books|from|by)\b"
-    r"|^(a )?(note|letter) (from|by) the author|^authors? note|^author's note"
+    r"|^(an? )?(open )?(note|letter|message|word) (from|by) (the|your) (author|publisher|editor)"
+    r"|^(an? )?(open )?(note|letter|message|word) (to|for) (the |my |our |dear )?readers?\b"
+    r"|^(a )?note on the (text|translation|type)\b|^authors? note|^author's note"
     r"|^(translator|editor)'?s? (note|preface|introduction)|^(content|trigger) warnings?"
     r"|^(reading group|book club|discussion) (guide|questions)|newsletter"
 )

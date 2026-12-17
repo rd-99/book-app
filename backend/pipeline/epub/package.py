@@ -4,10 +4,12 @@ Everything is read in memory with size limits, and XML is parsed with entity res
 DTD loading and network access off. Book files are untrusted input.
 """
 
+import codecs
 import posixpath
 import re
 import zipfile
 from dataclasses import dataclass
+from html.entities import html5
 from io import BytesIO
 from pathlib import Path
 from types import TracebackType
@@ -34,10 +36,17 @@ XHTML_MEDIA_TYPES = frozenset({"application/xhtml+xml", "text/html"})
 NCX_MEDIA_TYPE = "application/x-dtbncx+xml"
 
 _WHITESPACE = re.compile(r"\s+")
+_XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>")
+_DECLARED_ENCODING = re.compile(rb"""(?:encoding|charset)\s*=\s*["']?([\w.:-]+)""", re.IGNORECASE)
+_LATIN_1 = frozenset({"iso8859-1", "ascii"})  # codecs names; in practice these mean Windows-1252
+_XML_ENTITIES = frozenset({"amp", "lt", "gt", "quot", "apos"})
+_NAMED_ENTITY = re.compile(r"&(\w+);")
+_BARE_AMPERSAND = re.compile(r"&(?!#?\w+;)")
 
 
-def xml_parser() -> etree.XMLParser:
+def xml_parser(*, recover: bool = False) -> etree.XMLParser:
     return etree.XMLParser(
+        recover=recover,
         resolve_entities=False,
         load_dtd=False,
         no_network=True,
@@ -53,11 +62,70 @@ def html_parser() -> etree.HTMLParser:
     )
 
 
+def as_utf8(data: bytes) -> bytes:
+    """The document as UTF-8, whatever encoding it is in or says it is in.
+
+    Old files often hold Windows-1252 text with no declaration or a wrong one. Read as UTF-8,
+    their quotes and accents would be lost, and the reader's text wouldn't match the book.
+    """
+    declared = _declared_encoding(data)
+    if declared.startswith("utf-16"):
+        text = data.decode(declared, errors="replace")
+    else:
+        text = data.decode("utf-8-sig", errors="replace")
+        bad = text.count("\ufffd")
+        if bad == 0 and declared == "utf-8":
+            return data
+        # Mostly valid sequences: UTF-8 with a damaged byte, not another encoding.
+        if bad and sum(char > "\x7f" for char in text) - bad <= bad:
+            fallback = "cp1252" if declared == "utf-8" or declared in _LATIN_1 else declared
+            text = data.decode(fallback, errors="replace")
+    return _XML_DECLARATION.sub("", text).encode()
+
+
+def _declared_encoding(data: bytes) -> str:
+    """The codec a byte order mark, XML declaration or meta tag names; UTF-8 if none does."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return "utf-16"
+    match = _DECLARED_ENCODING.search(data[:1024])
+    try:
+        codec = codecs.lookup(match.group(1).decode()) if match else codecs.lookup("utf-8")
+    except LookupError:
+        return "utf-8"
+    # A UTF-16 declaration without its mark would have been unreadable here, so it's wrong.
+    return "utf-8" if codec.name.startswith("utf-16") else codec.name
+
+
 def parse_xml(data: bytes, where: str) -> etree._Element:
+    """Strict XML first, then a repair of the usual mistakes (``Salt & Pepper``, ``&eacute;``)."""
+    data = as_utf8(data)
     try:
         return etree.fromstring(data, xml_parser())
     except etree.XMLSyntaxError as error:
-        raise EpubError(f"{where} is not valid XML: {error}") from error
+        text = _BARE_AMPERSAND.sub("&amp;", _NAMED_ENTITY.sub(_named_entity, data.decode()))
+        root = etree.fromstring(text.encode(), xml_parser(recover=True))
+        if root is None:
+            raise EpubError(f"{where} is not valid XML: {error}") from error
+        return root
+
+
+def _named_entity(match: re.Match[str]) -> str:
+    """HTML's named characters, which XML doesn't know."""
+    if match.group(1) in _XML_ENTITIES:
+        return match.group()
+    return html5.get(f"{match.group(1)};", match.group())
+
+
+def parse_xhtml(data: bytes) -> etree._Element | None:
+    """Strict XML first; sloppy files (``&nbsp;`` without a DTD, bad nesting) parse as HTML."""
+    data = as_utf8(data)
+    try:
+        return etree.fromstring(data, xml_parser())
+    except etree.XMLSyntaxError:
+        try:
+            return etree.fromstring(data, html_parser())
+        except etree.XMLSyntaxError:
+            return None
 
 
 def localname(element: etree._Element) -> str:
@@ -244,11 +312,7 @@ def _ncx_path(spine: etree._Element, manifest: dict[str, tuple[str, str, str]]) 
 def _read_nav(
     archive: Archive, nav_path: str
 ) -> tuple[tuple[Link, ...], tuple[Link, ...], tuple[Link, ...]]:
-    data = archive.read(nav_path)
-    try:
-        root = etree.fromstring(data, xml_parser())
-    except etree.XMLSyntaxError:
-        root = etree.fromstring(data, html_parser())
+    root = parse_xhtml(archive.read(nav_path))
     if root is None:
         return (), (), ()
     found: dict[str, list[Link]] = {"toc": [], "page-list": [], "landmarks": []}
