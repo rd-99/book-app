@@ -1,0 +1,20 @@
+{
+  "books": [
+    {
+      "id": "bk_zb2n3t2erk",
+      "title": "Dracula",
+      "authors": [
+        "Bram Stoker"
+      ],
+      "pages": "Pages match the print edition"
+    },
+    {
+      "id": "bk_3tdpxqan35",
+      "title": "Frankenstein",
+      "authors": [
+        "Mary Wollstonecraft Shelley"
+      ],
+      "pages": null
+    }
+  ]
+}
