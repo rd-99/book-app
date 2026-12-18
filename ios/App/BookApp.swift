@@ -1,31 +1,20 @@
 import Core
+import Foundation
+import MockBackend
 import SwiftUI
 
 @main
 struct BookApp: App {
+    /// The services every screen uses. The mock in every build until the live services exist
+    /// (build slice 8); `-mockInstant` and `-mockFirstRun` change how it behaves.
+    private let backend = MockBackend(
+        configuration: MockConfiguration(launchArguments: ProcessInfo.processInfo.arguments)
+    )
+
     var body: some Scene {
         WindowGroup {
             RootView()
+                .mockBackend(backend)
         }
     }
-}
-
-/// Placeholder root screen until the Library slice replaces it.
-struct RootView: View {
-    var body: some View {
-        ContentUnavailableView(
-            AppInfo.name,
-            systemImage: "books.vertical",
-            description: Text(AppInfo.buildStage)
-        )
-    }
-}
-
-#Preview {
-    RootView()
-}
-
-#Preview("Dark") {
-    RootView()
-        .preferredColorScheme(.dark)
 }

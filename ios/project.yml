@@ -34,6 +34,8 @@ packages:
     path: Packages/Core
   APIClient:
     path: Packages/APIClient
+  MockBackend:
+    path: Packages/MockBackend
 
 targets:
   BookApp:
@@ -44,6 +46,7 @@ targets:
     dependencies:
       - package: Core
       - package: APIClient
+      - package: MockBackend
     settings:
       base:
         PRODUCT_NAME: BookApp
@@ -84,6 +87,7 @@ schemes:
         - BookAppTests
         - package: Core/CoreTests
         - package: APIClient/APIClientTests
+        - package: MockBackend/MockBackendTests
     profile:
       config: Release
     archive:
