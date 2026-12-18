@@ -1,0 +1,6 @@
+generate: [types, client]
+accessModifier: internal
+namingStrategy: idiomatic
+additionalFileComments:
+  - "Regenerate with ios/scripts/generate-api.sh."
+  - "swift-format-ignore-file"

@@ -7,10 +7,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-ios_dir="$(pwd -P)"
 
 # Only our source folders: build/ also holds Apple's checked-out packages.
-sources=(App AppTests Packages)
+sources=(App AppTests Packages Tools)
 destination='platform=iOS Simulator,name=iPhone 17'
 log=build/check.log
 
@@ -24,6 +23,16 @@ lint() {
     step "Lint"
     find "${sources[@]}" -name .build -prune -o -name '*.swift' -print0 \
         | xargs -0 swift format lint --strict || fail "lint (fix with: swift format --in-place <file>)"
+}
+
+# The scheme only tests the packages project.yml lists, so a forgotten one would go untested.
+check_every_package_is_in_the_scheme() {
+    local manifest name
+    while IFS= read -r manifest; do
+        name="$(basename "$(dirname "$manifest")")"
+        grep -qF "package: $name/${name}Tests" project.yml \
+            || fail "$name's tests aren't in project.yml (add \"- package: $name/${name}Tests\" to the scheme)"
+    done < <(manifests)
 }
 
 # Only packages that declare a macOS platform can be tested without a Simulator.
@@ -54,10 +63,9 @@ build_and_test_on_simulator() {
         fail "build or tests (full log: ios/$log)"
     fi
 
-    # Our code is everything under ios/ except build products and checked-out packages.
+    # Every warning that names a file, except in build products and checked-out packages.
     local warnings
-    warnings="$(grep -F 'warning: ' "$log" | grep -F "$ios_dir/" \
-        | grep -vF -e "$ios_dir/build/" -e '/.build/' | sort -u || true)"
+    warnings="$(grep -E '^/.*: warning: ' "$log" | grep -vF -e '/DerivedData/' -e '/.build/' | sort -u || true)"
     if [[ -n "$warnings" ]]; then
         printf '%s\n' "$warnings" >&2
         fail "warnings in our code"
@@ -66,8 +74,8 @@ build_and_test_on_simulator() {
 }
 
 case "${1:-}" in
-    "") lint; build_and_test_on_simulator ;;
-    --fast) lint; test_packages_on_mac ;;
+    "") lint; check_every_package_is_in_the_scheme; build_and_test_on_simulator ;;
+    --fast) lint; check_every_package_is_in_the_scheme; test_packages_on_mac ;;
     *) echo "usage: $0 [--fast]" >&2; exit 2 ;;
 esac
 

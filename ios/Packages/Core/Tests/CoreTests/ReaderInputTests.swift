@@ -14,6 +14,11 @@ struct CatalogQueryTests {
     @Test func acceptsExactlyTwoCharacters() {
         #expect(CatalogQuery("it")?.text == "it")
     }
+
+    @Test func acceptsUpToTheMaximumLength() {
+        #expect(CatalogQuery(String(repeating: "a", count: 200)) != nil)
+        #expect(CatalogQuery(String(repeating: "a", count: 201)) == nil)
+    }
 }
 
 struct PhraseTests {
@@ -46,6 +51,11 @@ struct PhraseTests {
 
     @Test func refusesFourWords() {
         #expect(Phrase("the masquerade began at") == nil)
+    }
+
+    @Test func acceptsUpToTheMaximumLength() {
+        #expect(Phrase(String(repeating: "abc ", count: 5_000)) != nil)
+        #expect(Phrase(String(repeating: "abcd ", count: 5_000)) == nil)
     }
 }
 
