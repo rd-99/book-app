@@ -1,0 +1,31 @@
+// What the app asks of its backend. Each protocol has a live and a mock implementation.
+// Every method throws a `ServiceError`, or `CancellationError` when its task is cancelled.
+
+public protocol CatalogService: Sendable {
+    /// Books whose title or author matches.
+    func search(_ query: CatalogQuery) async throws -> [BookSummary]
+    func details(of bookID: BookID) async throws -> BookDetails
+}
+
+public protocol LibraryService: Sendable {
+    /// The reader's books, most recently changed first.
+    func books() async throws -> [LibraryBook]
+    /// Adds a book, not started. A book that's there already comes back unchanged.
+    func add(_ bookID: BookID) async throws -> LibraryBook
+    /// Sets the last paragraph read, forward or back; 0 for not started.
+    func setProgress(of bookID: BookID, to seq: Int) async throws -> LibraryBook
+}
+
+public protocol LocateService: Sendable {
+    /// Finds where the reader is. Doesn't move their progress.
+    func locate(_ query: LocateQuery, in bookID: BookID) async throws -> LocateResult
+}
+
+public protocol RenderService: Sendable {
+    /// Asks for an image. It's done already if this exact one was drawn before; otherwise poll
+    /// `render(_:)` until its status is final.
+    func create(_ request: RenderRequest) async throws -> Render
+    func render(_ id: RenderID) async throws -> Render
+    /// Draws the same moment again, as its next variant.
+    func regenerate(_ id: RenderID) async throws -> Render
+}
