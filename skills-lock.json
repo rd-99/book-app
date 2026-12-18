@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "swift-concurrency": {
+      "commit": "3b1580d8398e0b5408b3bf0bada0e941a1cfc642",
+      "computedHash": "7977e699ad9eae2cccdb8de7520b5fb7701ed01a6bde52d47263bc30dec09482",
+      "skillPath": "skills/swift-concurrency/SKILL.md",
+      "source": "AvdLee/Swift-Concurrency-Agent-Skill",
+      "sourceType": "github"
+    },
+    "swiftui-pro": {
+      "commit": "f2920b63995263f57b3e198674e89a602efba6d2",
+      "computedHash": "5ae476da16f2b0af60385b856cdcb121a4f4675ddc06c27e81259f12e987aeb1",
+      "skillPath": "swiftui-pro/SKILL.md",
+      "source": "twostraws/SwiftUI-Agent-Skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

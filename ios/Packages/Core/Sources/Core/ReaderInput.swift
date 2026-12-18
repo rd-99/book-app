@@ -3,15 +3,16 @@ import Foundation
 // Text the reader types, checked before it's sent. Each `init?` returns nil for text the server
 // would refuse or couldn't use, so a service can't be called with it. The limits are the API's.
 
-/// Words from a title or an author, at least 2 characters.
+/// Words from a title or an author, 2 to 200 characters.
 public struct CatalogQuery: Hashable, Sendable {
     public static let minimumLength = 2
+    public static let maximumLength = 200
 
     public let text: String
 
     public init?(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.unicodeScalars.count >= Self.minimumLength else { return nil }
+        guard (Self.minimumLength...Self.maximumLength).contains(trimmed.unicodeScalars.count) else { return nil }
         self.text = trimmed
     }
 }
@@ -19,12 +20,15 @@ public struct CatalogQuery: Hashable, Sendable {
 /// A phrase typed from the page, at least 5 words.
 public struct Phrase: Hashable, Sendable {
     public static let minimumWords = 5
+    public static let maximumLength = 20_000
 
     public let text: String
 
     public init?(_ text: String) {
-        guard Self.wordCount(of: text) >= Self.minimumWords else { return nil }
-        self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.unicodeScalars.count <= Self.maximumLength, Self.wordCount(of: trimmed) >= Self.minimumWords
+        else { return nil }
+        self.text = trimmed
     }
 
     /// Counts words the way the server's matcher does: "don't" and "well-known" are one word

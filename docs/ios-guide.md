@@ -1257,8 +1257,8 @@ xcrun simctl push booted <bundle-id> Fixtures/push/render-ready.apns
 xcrun simctl io booted screenshot /tmp/moment.png
 
 # Formatting: swift-format ships in the toolchain (Swift 6+)
-swift format --in-place --recursive ios/
-swift format lint --strict --recursive ios/
+swift format --in-place <file>
+ios/scripts/check.sh --fast               # lints only our code, then tests the packages on the Mac
 ```
 
 Use `swift test` only for packages that don't import UIKit/SwiftUI (`Core`). Everything else tests on a simulator destination through `xcodebuild`.
@@ -1375,7 +1375,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 1. `xcodegen generate` (if the spec changed), then `xcodebuild -scheme BookApp -destination 'platform=iOS Simulator,name=iPhone 17' build test` passes with zero new warnings.
 2. `#Preview`s exist for every state in the PRODUCT.md §11 screen table, in light and dark.
 3. Run in the Simulator with mocks, screenshot the changed screen (also at AX5), and compare it to the spec.
-4. `swift format lint --strict --recursive ios/` is clean.
+4. `./scripts/check.sh` passes (it lints only our code; a plain recursive lint also reads Apple's packages in `ios/build/`).
 5. If you're unsure an API exists or what it's called, check Apple's documentation. Don't guess.
 ```
 

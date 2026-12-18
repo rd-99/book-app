@@ -31,6 +31,7 @@ docs/           guides
 ```bash
 cd ios && ./scripts/check.sh          # the full check: lint, generate, clean build, every test; our warnings fail it
 cd ios && ./scripts/check.sh --fast   # lint and package tests on the Mac only (seconds, no Simulator)
+cd ios && ./scripts/generate-api.sh   # regenerate the Swift client after api/openapi.yaml changes (needs uv)
 cd ios && xcodegen generate
 xcodebuild -scheme BookApp -destination 'platform=iOS Simulator,name=iPhone 17' build test
 cd ios/Packages/Core && swift test          # one package on its own
@@ -71,6 +72,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 **Project**
 - NEVER edit `*.xcodeproj` / `project.pbxproj`. Change `ios/project.yml`, then run `cd ios && xcodegen generate`.
 - New features go in their own package under `ios/Packages/Features/<Name>/` with a test target.
+- NEVER edit `ios/Packages/APIClient/Sources/APIClient/Generated/`. Change the API, then run `ios/scripts/generate-api.sh` and commit the result.
 - Anything used across packages must be `public`. Keep everything else internal.
 
 **Architecture**
@@ -106,7 +108,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 1. `xcodegen generate` (if the spec changed), then `xcodebuild -scheme BookApp -destination 'platform=iOS Simulator,name=iPhone 17' build test` passes with zero new warnings.
 2. `#Preview`s exist for every state in the PRODUCT.md §11 screen table, in light and dark.
 3. Run in the Simulator with mocks, screenshot the changed screen (also at AX5), and compare it to the spec.
-4. `swift format lint --strict --recursive ios/` is clean.
+4. `./scripts/check.sh` passes (it lints only our code; a plain recursive lint also reads Apple's packages in `ios/build/`).
 5. If you're unsure an API exists or what it's called, check Apple's documentation. Don't guess.
 
 ## Backend rules
@@ -115,7 +117,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 - All text comparison (book, OCR, typed) goes through `pipeline.normalize`. Clients send OCR text with its line breaks intact, or line-end hyphens can't be rejoined. Changing the rules means bumping `NORMALIZATION_VERSION`.
 - Real EPUBs for local-only tests sit at the repo root (gitignored, never committed); `tests/test_epub_books.py` skips any that are missing. Synthetic test EPUBs are built in memory by `tests/epub_builder.py`.
 - Model calls go through the adapters. Never call a provider SDK from routes or workers directly.
-- Changing an API route or schema means regenerating `api/openapi.yaml` in the same change; CI fails if it's stale.
+- Changing an API route or schema means regenerating `api/openapi.yaml` in the same change; CI fails if it's stale. Then run `ios/scripts/generate-api.sh` too: an iOS test fails until the Swift client matches.
 - Every migration goes through Alembic. Never edit an applied migration.
 - Never run `docker compose down -v` against the production project (`bookapp-prod`).
 

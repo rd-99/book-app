@@ -6,6 +6,28 @@
 .env.*
 !.env.example
 
+# Signing keys and certificates (App Store Connect, APNs)
+*.p8
+*.p12
+*.cer
+*.pem
+*.mobileprovision
+
+# Editors and logs
+.vscode/
+.idea/
+*.swp
+*.log
+
+# Claude Code: per-machine settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+# Third-party skills, installed from skills-lock.json (commit that). Named one by one, so a skill
+# we write ourselves isn't ignored.
+.claude/skills/swift-concurrency/
+.claude/skills/swiftui-pro/
+
 # Python / uv
 __pycache__/
 *.py[cod]

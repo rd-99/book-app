@@ -9,6 +9,11 @@ build/
 .build/
 .swiftpm/
 *.xcresult
+*.xcarchive/
+*.ipa
+*.dSYM/
+*.dSYM.zip
+*.profraw
 
 # macOS
 .DS_Store
