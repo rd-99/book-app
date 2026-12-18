@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Every token on one screen, for previews and the app's debug gallery.
-struct TokenGallery: View {
+/// Every token, as sections of a list, for previews and the app's debug gallery.
+struct TokenSections: View {
     @State private var expanded = false
 
     var body: some View {
-        List {
+        Group {
             Section("Spacing") {
                 ForEach(Spacing.scale, id: \.self) { value in
                     HStack {
@@ -61,10 +61,10 @@ struct TokenGallery: View {
 }
 
 #Preview("Tokens") {
-    TokenGallery()
+    List { TokenSections() }
 }
 
 #Preview("Tokens, dark") {
-    TokenGallery()
+    List { TokenSections() }
         .preferredColorScheme(.dark)
 }
