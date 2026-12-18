@@ -28,7 +28,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
 
 # Local Swift packages (PRODUCT.md §11 "Project layout"). Each builds and tests on its own.
-# Later slices add DesignSystem, Capture and Features/* here.
+# Later slices add Capture and Features/* here.
 packages:
   Core:
     path: Packages/Core
@@ -36,6 +36,8 @@ packages:
     path: Packages/APIClient
   MockBackend:
     path: Packages/MockBackend
+  DesignSystem:
+    path: Packages/DesignSystem
 
 targets:
   BookApp:
@@ -47,6 +49,7 @@ targets:
       - package: Core
       - package: APIClient
       - package: MockBackend
+      - package: DesignSystem
     settings:
       base:
         PRODUCT_NAME: BookApp
@@ -88,6 +91,7 @@ schemes:
         - package: Core/CoreTests
         - package: APIClient/APIClientTests
         - package: MockBackend/MockBackendTests
+        - package: DesignSystem/DesignSystemTests
     profile:
       config: Release
     archive:
