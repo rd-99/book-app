@@ -1,0 +1,51 @@
+{
+  "id": "bk_zb2n3t2erk",
+  "title": "Dracula",
+  "authors": [
+    "Bram Stoker"
+  ],
+  "pages": "Pages match the print edition",
+  "word_count": 11600,
+  "chapters": [
+    {
+      "id": "c1",
+      "order": 1,
+      "title": "I. Jonathan Harker’s Journal"
+    },
+    {
+      "id": "c2",
+      "order": 2,
+      "title": "II. Jonathan Harker’s Journal"
+    },
+    {
+      "id": "c3",
+      "order": 3,
+      "title": "III. Jonathan Harker’s Journal"
+    },
+    {
+      "id": "c4",
+      "order": 4,
+      "title": "IV. Jonathan Harker’s Journal"
+    },
+    {
+      "id": "c5",
+      "order": 5,
+      "title": "V. Letters, Lucy and Mina"
+    },
+    {
+      "id": "c6",
+      "order": 6,
+      "title": "VI. Mina Murray’s Journal"
+    },
+    {
+      "id": "c7",
+      "order": 7,
+      "title": "VII. Cutting from “The Dailygraph”"
+    },
+    {
+      "id": "c8",
+      "order": 8,
+      "title": "VIII. Mina Murray’s Journal"
+    }
+  ]
+}

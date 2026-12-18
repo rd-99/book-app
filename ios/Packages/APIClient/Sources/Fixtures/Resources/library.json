@@ -1,0 +1,46 @@
+{
+  "books": [
+    {
+      "book": {
+        "id": "bk_zb2n3t2erk",
+        "title": "Dracula",
+        "authors": [
+          "Bram Stoker"
+        ],
+        "pages": "Pages match the print edition"
+      },
+      "furthest_seq": 112,
+      "progress_label": "V. Letters, Lucy and Mina · p. 19",
+      "added_at": "2026-12-15T10:22:49.313207Z",
+      "updated_at": "2026-12-15T10:22:50.384127Z"
+    },
+    {
+      "book": {
+        "id": "bk_89szz5n3jj",
+        "title": "Pride and Prejudice",
+        "authors": [
+          "Jane Austen"
+        ],
+        "pages": null
+      },
+      "furthest_seq": 60,
+      "progress_label": "Chapter 3 · 50% in",
+      "added_at": "2026-12-15T10:22:49.293854Z",
+      "updated_at": "2026-12-15T10:22:49.333515Z"
+    },
+    {
+      "book": {
+        "id": "bk_3tdpxqan35",
+        "title": "Frankenstein",
+        "authors": [
+          "Mary Wollstonecraft Shelley"
+        ],
+        "pages": null
+      },
+      "furthest_seq": 0,
+      "progress_label": "Not started",
+      "added_at": "2026-12-15T10:22:49.274166Z",
+      "updated_at": "2026-12-15T10:22:49.274166Z"
+    }
+  ]
+}

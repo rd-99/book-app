@@ -1,0 +1,16 @@
+{
+  "request_id": "pr_3ghk130kyr",
+  "confidence": "medium",
+  "candidates": [
+    {
+      "seq": 60,
+      "label": "Chapter 3 · 50% in",
+      "chapter": {
+        "id": "c3",
+        "order": 3,
+        "title": null
+      },
+      "page": null
+    }
+  ]
+}

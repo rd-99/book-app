@@ -1,0 +1,35 @@
+import Foundation
+
+/// The saved API responses in Resources. They were recorded from the real server (with made-up
+/// text under public-domain titles), so keep them exactly as the API sends them.
+package enum FixtureFile: String, CaseIterable, Sendable {
+    case catalogSearch = "catalog-search"
+    case bookDracula = "book-dracula"
+    case bookPride = "book-pride"
+    case library
+    case locateHigh = "locate-high"
+    case locateMedium = "locate-medium"
+    case locateLow = "locate-low"
+    case locateChapter = "locate-chapter"
+    case renderQueued = "render-queued"
+    case renderRunning = "render-running"
+    case renderDone = "render-done"
+    case renderFailed = "render-failed"
+
+    package var json: Data {
+        do {
+            return try Data(contentsOf: Bundle.module.requiredURL(rawValue, "json"))
+        } catch {
+            fatalError("Can't read the fixture \(rawValue).json: \(error)")
+        }
+    }
+}
+
+extension Bundle {
+    func requiredURL(_ name: String, _ fileExtension: String) -> URL {
+        guard let url = url(forResource: name, withExtension: fileExtension) else {
+            fatalError("The Fixtures package has no \(name).\(fileExtension)")
+        }
+        return url
+    }
+}

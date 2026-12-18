@@ -1,0 +1,16 @@
+{
+  "request_id": "pr_byzdgwymqc",
+  "confidence": "high",
+  "candidates": [
+    {
+      "seq": 111,
+      "label": "V. Letters, Lucy and Mina · p. 19",
+      "chapter": {
+        "id": "c5",
+        "order": 5,
+        "title": "V. Letters, Lucy and Mina"
+      },
+      "page": "19"
+    }
+  ]
+}

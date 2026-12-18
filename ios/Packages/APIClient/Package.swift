@@ -4,6 +4,9 @@ import PackageDescription
 // APIClient: the only package that talks to the backend (PRODUCT.md §11 "Project layout").
 // Sources/APIClient/Generated comes from api/openapi.yaml: run ios/scripts/generate-api.sh, never
 // edit it. Those types stay internal; the rest of the app only sees Core's.
+//
+// Fixtures: sample data for previews, tests and the mock backend. It's a target here, not a package
+// of its own, so it can read saved API responses through APIClient's mapping.
 let upcomingFeatures: [SwiftSetting] = [
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
     .enableUpcomingFeature("InferIsolatedConformances"),
@@ -14,6 +17,7 @@ let package = Package(
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [
         .library(name: "APIClient", targets: ["APIClient"]),
+        .library(name: "Fixtures", targets: ["Fixtures"]),
     ],
     dependencies: [
         .package(path: "../Core"),
@@ -31,11 +35,18 @@ let package = Package(
             ],
             swiftSettings: upcomingFeatures
         ),
+        .target(
+            name: "Fixtures",
+            dependencies: ["APIClient", "Core"],
+            resources: [.process("Resources")],
+            swiftSettings: upcomingFeatures
+        ),
         .testTarget(
             name: "APIClientTests",
             dependencies: [
                 "APIClient",
                 "Core",
+                "Fixtures",
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
             ]

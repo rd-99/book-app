@@ -1,0 +1,26 @@
+{
+  "request_id": "pr_rs7mrb4r6z",
+  "confidence": "medium",
+  "candidates": [
+    {
+      "seq": 49,
+      "label": "II. Jonathan Harker’s Journal · p. 8",
+      "chapter": {
+        "id": "c2",
+        "order": 2,
+        "title": "II. Jonathan Harker’s Journal"
+      },
+      "page": "8"
+    },
+    {
+      "seq": 146,
+      "label": "VI. Mina Murray’s Journal · p. 24",
+      "chapter": {
+        "id": "c6",
+        "order": 6,
+        "title": "VI. Mina Murray’s Journal"
+      },
+      "page": "24"
+    }
+  ]
+}
