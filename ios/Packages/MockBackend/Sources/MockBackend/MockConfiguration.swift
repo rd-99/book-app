@@ -37,17 +37,31 @@ public struct MockConfiguration: Sendable {
         MockConfiguration(latency: .zero, pollsUntilFinished: 0)
     }
 
-    /// Reads the app's launch arguments: `-mockInstant` (no delays) and `-mockFirstRun` (empty
-    /// library).
+    /// Reads the app's launch arguments:
+    /// - `-mockInstant`: no delays.
+    /// - `-mockSlow`: every call takes 30 seconds, to look at loading states.
+    /// - `-mockFirstRun`: an empty library.
+    /// - `-mockOffline books`: that call always fails as if offline. Any `Operation`'s name works.
     public init(launchArguments: [String]) {
         self.init()
         if launchArguments.contains("-mockInstant") {
             latency = .zero
             pollsUntilFinished = 0
         }
+        if launchArguments.contains("-mockSlow") {
+            latency = .seconds(30)
+        }
         if launchArguments.contains("-mockFirstRun") {
             library = []
         }
+        if let operation = Self.value(after: "-mockOffline", in: launchArguments).flatMap(Operation.init) {
+            failure = Failure(operation, .offline)
+        }
+    }
+
+    private static func value(after name: String, in arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
     }
 
     public enum RenderOutcome: Sendable {
@@ -65,7 +79,7 @@ public struct MockConfiguration: Sendable {
     }
 
     /// Every call the mock answers, one case per service method.
-    public enum Operation: CaseIterable, Sendable {
+    public enum Operation: String, CaseIterable, Sendable {
         case search, details, books, add, setProgress, locate, createRender, render, regenerate
     }
 }

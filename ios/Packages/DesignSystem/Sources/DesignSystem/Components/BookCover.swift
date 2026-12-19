@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// A book's cover, drawn from its title: the API has no cover images. The same title always gets
-/// the same colour. Give it a width; it keeps a printed book's 2:3 shape.
+/// the same colour. Give it a width; it keeps a printed book's 2:3 shape. Redacted as a placeholder,
+/// it's a plain grey shape.
 public struct BookCover: View {
     let title: String
     let initial: String
@@ -10,6 +11,7 @@ public struct BookCover: View {
     /// first letter instead.
     static let smallestWidthForTitle: CGFloat = 60
 
+    @Environment(\.redactionReasons) private var redactionReasons
     @State private var width: CGFloat = 0
 
     public init(title: String) {
@@ -19,22 +21,14 @@ public struct BookCover: View {
 
     public var body: some View {
         RoundedRectangle(cornerRadius: Radius.cover)
-            .fill(CoverPalette.color(for: title))
+            .fill(isPlaceholder ? AnyShapeStyle(.quaternary) : AnyShapeStyle(CoverPalette.color(for: title)))
             .aspectRatio(2 / 3, contentMode: .fit)
             .overlay(alignment: .leading) {
                 // The spine's fold.
                 Rectangle().fill(.black.opacity(0.18)).frame(width: Spacing.xSmall)
             }
             .overlay {
-                Text(width < Self.smallestWidthForTitle ? initial : title)
-                    .font(width < Self.smallestWidthForTitle ? .bookTitle : .coverTitle)
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(4)
-                    .minimumScaleFactor(0.4)
-                    .padding(Spacing.xSmall)
-                    // The title is part of the picture, sized to the cover, not to the reader's text.
-                    .dynamicTypeSize(...DynamicTypeSize.large)
+                if !isPlaceholder { printedTitle }
             }
             .clipShape(.rect(cornerRadius: Radius.cover))
             .onGeometryChange(for: CGFloat.self) {
@@ -44,6 +38,20 @@ public struct BookCover: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Cover of \(title)")
+    }
+
+    private var isPlaceholder: Bool { redactionReasons.contains(.placeholder) }
+
+    private var printedTitle: some View {
+        Text(width < Self.smallestWidthForTitle ? initial : title)
+            .font(width < Self.smallestWidthForTitle ? .bookTitle : .coverTitle)
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .lineLimit(4)
+            .minimumScaleFactor(0.4)
+            .padding(Spacing.xSmall)
+            // The title is part of the picture, sized to the cover, not to the reader's text.
+            .dynamicTypeSize(...DynamicTypeSize.large)
     }
 }
 
