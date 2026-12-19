@@ -7,10 +7,14 @@ import Observation
 @Observable final class MomentModel {
     /// The place the images show, if this screen was opened from one.
     let place: Place?
-    /// Oldest first. At most one is being drawn.
-    private(set) var takes: [MomentTake]
-    /// The take the reader has swiped to.
-    var selection: MomentTake.ID?
+    /// The style being shown. Nil for an existing image until the server has answered.
+    private(set) var styleID: StyleID?
+    /// What to ask for in another style. Nil for an existing image until the server has answered.
+    private var moment: RenderRequest?
+    /// In every style, oldest first. At most one in each style is being drawn.
+    private var allTakes: [MomentTake]
+    /// The take the reader has swiped to in each style.
+    private var selections: [StyleID?: MomentTake.ID] = [:]
     /// Goes up with each new image that appears, for the haptic.
     private(set) var imagesShown = 0
 
@@ -19,21 +23,31 @@ import Observation
     /// background doesn't drop one: asking for a variant twice would draw two.
     @ObservationIgnored private var requests: [MomentTake.ID: Task<Render, any Error>] = [:]
 
-    init(_ subject: MomentSubject) {
-        let source: MomentTake.Source
+    /// - Parameter defaultStyle: The style of a new image.
+    init(_ subject: MomentSubject, defaultStyle: StyleID) {
         switch subject {
         case .new(let bookID, let place):
             self.place = place
-            source = .new(RenderRequest(bookID: bookID, seq: place.seq, styleID: Self.style))
+            let request = RenderRequest(bookID: bookID, seq: place.seq, styleID: defaultStyle)
+            moment = request
+            styleID = defaultStyle
+            allTakes = [MomentTake(id: 0, source: .new(request), styleID: defaultStyle)]
         case .existing(let id):
             place = nil
-            source = .existing(id)
+            allTakes = [MomentTake(id: 0, source: .existing(id))]
         }
-        takes = [MomentTake(id: 0, source: source)]
-        selection = 0
     }
 
-    /// The take being drawn, if one is.
+    /// The takes in the style being shown.
+    var takes: [MomentTake] { allTakes.filter { $0.styleID == styleID } }
+
+    /// The take the reader has swiped to: the newest, until they swipe.
+    var selection: MomentTake.ID? {
+        get { selections[styleID] ?? takes.last?.id }
+        set { selections[styleID] = newValue }
+    }
+
+    /// The take being drawn in this style, if one is.
     var drawing: MomentTake? { takes.first(where: \.isDrawing) }
 
     // MARK: Drawing
@@ -52,7 +66,7 @@ import Observation
                 for try await event in service.events(for: render.id) { apply(event, to: take.id) }
                 // A cancelled stream ends quietly; one that was cut off does too.
                 try Task.checkCancellation()
-                if drawing?.id == take.id { fail(take.id, .connectionLost) }
+                if allTakes.contains(where: { $0.id == take.id && $0.isDrawing }) { fail(take.id, .connectionLost) }
             }
         } catch {
             // Cancelled when the screen has gone, or the app is in the background.
@@ -66,7 +80,16 @@ import Observation
         requests[take.id] = request
         defer { requests[take.id] = nil }
         let render = try await request.value
-        update(take.id) { $0.render = render }
+        update(take.id) {
+            $0.render = render
+            $0.styleID = render.styleID
+        }
+        if moment == nil {
+            moment = RenderRequest(
+                bookID: render.bookID, seq: render.seq, styleID: render.styleID,
+                tweak: render.tweak.flatMap(Tweak.init))
+            styleID = render.styleID
+        }
         try Task.checkCancellation()
         return render
     }
@@ -88,8 +111,8 @@ import Observation
     }
 
     private func update(_ id: MomentTake.ID, _ change: (inout MomentTake) -> Void) {
-        guard let index = takes.firstIndex(where: { $0.id == id }) else { return }
-        change(&takes[index])
+        guard let index = allTakes.firstIndex(where: { $0.id == id }) else { return }
+        change(&allTakes[index])
     }
 
     // MARK: What the reader does
@@ -113,18 +136,31 @@ import Observation
             selection = failed.id
             tryAgain(failed.id)
         } else if let original = takes.compactMap(\.render).first {
-            let take = MomentTake(id: takes.count, source: .variant(of: original.id))
-            takes.append(take)
-            selection = take.id
+            add(.variant(of: original.id), in: original.styleID)
         }
+    }
+
+    /// Whether there's a moment to draw in another style yet.
+    var canSwitchStyle: Bool { moment != nil }
+
+    /// Shows the moment in another style: the takes there are, or a first one, drawn now. One
+    /// being drawn in the old style carries on, and is there on switching back.
+    func switchStyle(to id: StyleID) {
+        guard id != styleID, let moment else { return }
+        styleID = id
+        guard takes.isEmpty else { return }
+        add(.new(RenderRequest(bookID: moment.bookID, seq: moment.seq, styleID: id, tweak: moment.tweak)), in: id)
+    }
+
+    private func add(_ source: MomentTake.Source, in styleID: StyleID) {
+        let take = MomentTake(id: allTakes.count, source: source, styleID: styleID)
+        allTakes.append(take)
+        selection = take.id
     }
 
     func imageShown(_ id: MomentTake.ID) {
         if shown.insert(id).inserted { imagesShown += 1 }
     }
-
-    /// The style of every image until the reader can choose one.
-    private static let style = ArtStyle.presets[0].id
 }
 
 extension MomentTake.Source {

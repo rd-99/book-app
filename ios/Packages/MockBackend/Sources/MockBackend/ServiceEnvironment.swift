@@ -10,6 +10,7 @@ extension EnvironmentValues {
     @Entry public var importService: any ImportService = MockBackend.shared
     @Entry public var locateService: any LocateService = MockBackend.shared
     @Entry public var renderService: any RenderService = MockBackend.shared
+    @Entry public var settingsStore: any SettingsStore = MockSettingsStore.shared
 }
 
 extension View {

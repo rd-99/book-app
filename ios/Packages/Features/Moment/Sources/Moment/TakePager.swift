@@ -10,6 +10,9 @@ struct TakePager: View {
     /// The page on screen. It follows `model.selection` one update later, because the scroll view
     /// can't go to a take that was only just added.
     @State private var page: MomentTake.ID?
+    /// Whether the pages have been laid out, and the selected one shown. Until then the scroll view
+    /// is on the first page, whatever the reader had selected.
+    @State private var isLaidOut = false
 
     var body: some View {
         VStack(spacing: Spacing.medium) {
@@ -30,6 +33,13 @@ struct TakePager: View {
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $page)
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Bool.self) {
+                $0.contentSize.width > 0
+            } action: { _, hasWidth in
+                guard hasWidth, !isLaidOut else { return }
+                isLaidOut = true
+                page = model.selection
+            }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             // So an image pinched larger isn't cut off.
             .scrollClipDisabled()
@@ -38,11 +48,12 @@ struct TakePager: View {
                 PageDots(count: model.takes.count, current: currentIndex) { model.selection = model.takes[$0].id }
             }
         }
-        .onChange(of: model.selection, initial: true) { _, selection in
-            guard page != selection else { return }
-            withAnimation(Motion.standard.animation(reduceMotion: reduceMotion)) { page = selection }
+        .onChange(of: model.selection) { _, selection in
+            guard isLaidOut, page != selection else { return }
+            let motion = Motion.standard.animation(reduceMotion: reduceMotion)
+            withAnimation(motion) { page = selection }
         }
-        .onChange(of: page) { _, page in if let page { model.selection = page } }
+        .onChange(of: page) { _, page in if isLaidOut, let page { model.selection = page } }
     }
 
     private var currentIndex: Int { model.takes.firstIndex { $0.id == model.selection } ?? 0 }
@@ -51,6 +62,7 @@ struct TakePager: View {
     private func description(of take: MomentTake) -> String {
         let subject = model.place.map(\.label) ?? "this moment"
         guard model.takes.count > 1 else { return "Illustration of \(subject)" }
-        return "Illustration \(take.id + 1) of \(subject)"
+        let number = (model.takes.firstIndex { $0.id == take.id } ?? 0) + 1
+        return "Illustration \(number) of \(subject)"
     }
 }

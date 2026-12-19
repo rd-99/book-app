@@ -17,6 +17,33 @@ private struct MomentPreview: View {
     }
 }
 
+/// Three takes, and a first one in another style.
+private struct TakesPreview: View {
+    @State private var model: MomentModel?
+
+    private let backend = MockBackend(configuration: .instant)
+
+    var body: some View {
+        NavigationStack {
+            if let model { MomentScreen(model: model) }
+        }
+        .mockBackend(backend)
+        .task {
+            guard case .exact(let place) = Fixtures.locatedExactly else { return }
+            let anime = ArtStyle.presets[1].id
+            let model = MomentModel(.new(Fixtures.dracula.id, place), defaultStyle: ArtStyle.standard.id)
+            await model.follow(with: backend)
+            model.switchStyle(to: anime)
+            await model.follow(with: backend)
+            for _ in 0..<2 {
+                model.regenerate()
+                await model.follow(with: backend)
+            }
+            self.model = model
+        }
+    }
+}
+
 extension MockConfiguration {
     /// Stays at the first step.
     fileprivate static var drawing: MockConfiguration {
@@ -76,4 +103,16 @@ extension MockConfiguration {
 
 #Preview("Offline, dark") {
     MomentPreview(configuration: .offline).preferredColorScheme(.dark)
+}
+
+#Preview("Three takes") {
+    TakesPreview()
+}
+
+#Preview("Three takes, dark") {
+    TakesPreview().preferredColorScheme(.dark)
+}
+
+#Preview("Three takes, AX5") {
+    TakesPreview().dynamicTypeSize(.accessibility5)
 }

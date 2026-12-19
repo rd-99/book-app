@@ -50,6 +50,8 @@ packages:
     path: Packages/Features/CaptureFlow
   Moment:
     path: Packages/Features/Moment
+  StylePicker:
+    path: Packages/Features/StylePicker
 
 targets:
   BookApp:
@@ -68,6 +70,7 @@ targets:
       - package: BookHome
       - package: CaptureFlow
       - package: Moment
+      - package: StylePicker
     settings:
       base:
         PRODUCT_NAME: BookApp

@@ -13,10 +13,16 @@ public struct LibraryView: View {
     @State private var model: LibraryModel
     @State private var isChoosingFile = false
 
-    public init() { self.init(model: LibraryModel()) }
+    private let bookAdded: () -> Void
+
+    /// - Parameter bookAdded: Called each time the reader adds or imports a book.
+    public init(bookAdded: @escaping () -> Void = {}) {
+        self.init(model: LibraryModel(), bookAdded: bookAdded)
+    }
 
     /// Starts from a model that's already doing something, for previews.
-    init(model: LibraryModel) {
+    init(model: LibraryModel, bookAdded: @escaping () -> Void = {}) {
+        self.bookAdded = bookAdded
         _model = State(initialValue: model)
     }
 
@@ -47,6 +53,7 @@ public struct LibraryView: View {
             }
             .animation(.standard, value: model.importingFile)
             .sensoryFeedback(.success, trigger: model.booksAdded)
+            .onChange(of: model.booksAdded) { bookAdded() }
             .alert(
                 model.alert?.title ?? "",
                 isPresented: $model.alert.isPresented,

@@ -6,6 +6,8 @@ struct MomentTake: Identifiable, Equatable {
     /// In the order they were asked for.
     let id: Int
     let source: Source
+    /// Nil for an existing image until the server has answered.
+    var styleID: StyleID?
     /// Nil until the server has answered, and when it's to be asked again.
     var render: Render?
     var phase = Phase.drawing(.waiting)
