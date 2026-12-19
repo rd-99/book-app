@@ -1,3 +1,4 @@
+import Capture
 import Core
 import DesignSystem
 import Foundation
@@ -12,6 +13,12 @@ struct BookApp: App {
         configuration: MockConfiguration(launchArguments: ProcessInfo.processInfo.arguments)
     )
 
+    /// Reading a page happens on the device, so this is the real one even while the server is a mock.
+    private let captureService = VisionCaptureService()
+    private let cameraService: any CameraService =
+        ProcessInfo.processInfo.arguments.contains("-mockCameraDenied")
+        ? MockCameraService(access: .denied) : DeviceCameraService()
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -25,6 +32,8 @@ struct BookApp: App {
                     RootView().mockBackend(backend)
                 #endif
             }
+            .environment(\.captureService, captureService)
+            .environment(\.cameraService, cameraService)
             .tint(.brand)
         }
     }

@@ -44,6 +44,8 @@ packages:
     path: Packages/Features/Library
   BookHome:
     path: Packages/Features/BookHome
+  CaptureFlow:
+    path: Packages/Features/CaptureFlow
 
 targets:
   BookApp:
@@ -59,6 +61,7 @@ targets:
       - package: Capture
       - package: Library
       - package: BookHome
+      - package: CaptureFlow
     settings:
       base:
         PRODUCT_NAME: BookApp
@@ -71,6 +74,9 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_NSCameraUsageDescription: >-
+          Point your phone at a page so we can find where you are in the book.
+          Pictures never leave your phone, only the text.
         ENABLE_PREVIEWS: YES
 
   BookAppTests:

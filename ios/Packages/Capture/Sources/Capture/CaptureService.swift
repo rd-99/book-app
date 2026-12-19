@@ -13,11 +13,14 @@ public enum CaptureError: LocalizedError {
     case notAnImage
     /// There's no text in it.
     case noText
+    /// The camera isn't running.
+    case noCamera
 
     public var errorDescription: String? {
         switch self {
         case .notAnImage: "That image couldn't be opened. Try another one."
         case .noText: "There's no text we can read there. Try again with the whole page in view."
+        case .noCamera: "The camera isn't available right now. Try again in a moment."
         }
     }
 }
