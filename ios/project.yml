@@ -40,6 +40,8 @@ packages:
     path: Packages/DesignSystem
   Capture:
     path: Packages/Capture
+  ImageLoading:
+    path: Packages/ImageLoading
   Library:
     path: Packages/Features/Library
   BookHome:
@@ -59,6 +61,7 @@ targets:
       - package: MockBackend
       - package: DesignSystem
       - package: Capture
+      - package: ImageLoading
       - package: Library
       - package: BookHome
       - package: CaptureFlow
