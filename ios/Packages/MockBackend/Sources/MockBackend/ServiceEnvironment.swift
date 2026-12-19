@@ -1,0 +1,22 @@
+import Core
+import SwiftUI
+
+// How screens get their services: `@Environment(\.libraryService) private var library`.
+// Nothing injected means the shared mock, so previews and debug builds run with no backend.
+// The live services replace these defaults in the app once they exist (build slice 8).
+extension EnvironmentValues {
+    @Entry public var catalogService: any CatalogService = MockBackend.shared
+    @Entry public var libraryService: any LibraryService = MockBackend.shared
+    @Entry public var locateService: any LocateService = MockBackend.shared
+    @Entry public var renderService: any RenderService = MockBackend.shared
+}
+
+extension View {
+    /// Uses one mock for all four services, e.g. a preview's empty library or failing search.
+    public func mockBackend(_ backend: MockBackend) -> some View {
+        environment(\.catalogService, backend)
+            .environment(\.libraryService, backend)
+            .environment(\.locateService, backend)
+            .environment(\.renderService, backend)
+    }
+}
