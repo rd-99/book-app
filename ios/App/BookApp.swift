@@ -1,4 +1,5 @@
 import Core
+import DesignSystem
 import Foundation
 import MockBackend
 import SwiftUI
@@ -13,8 +14,18 @@ struct BookApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .mockBackend(backend)
+            Group {
+                #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("-designSystemGallery") {
+                        DesignSystemGallery()
+                    } else {
+                        RootView().mockBackend(backend)
+                    }
+                #else
+                    RootView().mockBackend(backend)
+                #endif
+            }
+            .tint(.brand)
         }
     }
 }
