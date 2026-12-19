@@ -31,10 +31,15 @@ public protocol LocateService: Sendable {
 }
 
 public protocol RenderService: Sendable {
-    /// Asks for an image. It's done already if this exact one was drawn before; otherwise poll
-    /// `render(_:)` until its status is final.
+    /// Asks for an image. It's done already if this exact one was drawn before; otherwise follow
+    /// its `events(for:)`.
     func create(_ request: RenderRequest) async throws -> Render
     func render(_ id: RenderID) async throws -> Render
+    /// The render's progress as it happens, ending after `completed` or `failed`. Connecting first
+    /// replays where it is now, so it's always safe to connect again. A render that's already over
+    /// sends only its last event. Cancelling the task that reads the stream closes it; the server
+    /// carries on drawing.
+    func events(for id: RenderID) -> AsyncThrowingStream<RenderEvent, any Error>
     /// Draws the same moment again, as its next variant.
     func regenerate(_ id: RenderID) async throws -> Render
 }

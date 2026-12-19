@@ -51,6 +51,7 @@ struct FailureAndCancellationTests {
         case .locate: _ = try await mock.locate(.page("1"), in: dracula.id)
         case .createRender: _ = try await mock.create(request)
         case .render: _ = try await mock.render(RenderID("rnd_missing"))
+        case .renderEvents: for try await _ in mock.events(for: RenderID("rnd_missing")) {}
         case .regenerate: _ = try await mock.regenerate(RenderID("rnd_missing"))
         }
     }
