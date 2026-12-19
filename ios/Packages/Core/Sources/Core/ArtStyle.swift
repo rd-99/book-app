@@ -9,6 +9,9 @@ public struct ArtStyle: Identifiable, Hashable, Sendable {
 }
 
 extension ArtStyle {
+    /// What's used until the reader picks one.
+    public static let standard = presets[0]
+
     /// The server's built-in styles, in its order. Written out here until the API can list them.
     public static let presets: [ArtStyle] = [
         ArtStyle(id: StyleID("st_romance_cover"), name: "Romance cover"),

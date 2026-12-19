@@ -1,6 +1,7 @@
 import Core
 import Library
 import MockBackend
+import StylePicker
 import SwiftUI
 
 /// The app's one navigation stack, opening on the Library. Every pushed screen is a `Route` in
@@ -11,6 +12,8 @@ struct RootView: View {
     private let launchPath: [Route]
 
     @Environment(\.libraryService) private var library
+    @Environment(\.settingsStore) private var settings
+    @State private var isPickingStyle = false
 
     /// - Parameter launchPath: The screens to open with, on top of the Library.
     init(launchPath: [Route] = []) {
@@ -20,7 +23,7 @@ struct RootView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            LibraryView()
+            LibraryView(bookAdded: offerStyles)
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route) { path.append($0) }
                 }
@@ -32,8 +35,14 @@ struct RootView: View {
                     }
                 }
         }
+        .sheet(isPresented: $isPickingStyle) { StylePickerView() }
         .onChange(of: path) { _, path in remember(path) }
         .task { await leaveMissingBook() }
+    }
+
+    /// After a new reader's first book, asks which style they'd like. Only once.
+    private func offerStyles() {
+        if settings.defaultStyleID == nil { isPickingStyle = true }
     }
 
     /// Notes the book being captured, for the next launch. Opening straight to Capture doesn't

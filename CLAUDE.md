@@ -36,9 +36,9 @@ cd ios && xcodegen generate
 xcodebuild -scheme BookApp -destination 'platform=iOS Simulator,name=iPhone 17' build test
 cd ios/Packages/Core && swift test          # one package on its own
 ```
-- Adding a package: list it under `packages:` in `ios/project.yml`, add `- package: Name` to the BookApp target's dependencies, and add `- package: Name/NameTests` to the scheme's test targets.
+- Adding a package: list it under `packages:` in `ios/project.yml` and add `- package: Name` to the BookApp target's dependencies. If it has tests, also add `- package: Name/NameTests` to the scheme's test targets.
 - When an asset catalog is added to the app, it must contain an `AppIcon` set or the build fails.
-- The app runs on `MockBackend` (debug and, until slice 8, release). Launch arguments: `-mockInstant` (no delays), `-mockFirstRun` (empty library), `-mockSlow` (30 s per call, for loading states), `-mockOffline <call>` (e.g. `books`: that call always fails), `-mockImportRefused <reason>` (e.g. `encrypted`), `-mockLocate <exact|choices|notFound>` (what every page lookup finds), `-mockCameraDenied`, `-lastCapturedBook <id> -lastCapturedAt <Unix time>` (what the launch rule reads; an empty id opens the Library). The Simulator has no camera: debug builds have an "Inject test page" menu on the Capture screen. Previews and tests configure their own with `MockConfiguration` and inject it with `.mockBackend(_:)`.
+- The app runs on `MockBackend` (debug and, until slice 8, release). Launch arguments: `-mockInstant` (no delays), `-mockFirstRun` (empty library, no style picked yet), `-mockSlow` (30 s per call, for loading states), `-mockOffline <call>` (e.g. `books`: that call always fails), `-mockImportRefused <reason>` (e.g. `encrypted`), `-mockLocate <exact|choices|notFound>` (what every page lookup finds), `-mockRenderFails <waiting|reading|drawing>` (every render fails at that stage), `-mockCameraDenied`, `-lastCapturedBook <id> -lastCapturedAt <Unix time>` (what the launch rule reads; an empty id opens the Library). The Simulator has no camera: debug builds have an "Inject test page" menu on the Capture screen. Previews and tests configure their own with `MockConfiguration` and inject it with `.mockBackend(_:)`.
 - `-designSystemGallery` (debug builds) opens every DesignSystem token and component on one screen, for Simulator screenshots in light, dark and AX5.
 
 **Backend** (run from `backend/`; uv 0.12, Python 3.13):
@@ -63,8 +63,18 @@ BOOKAPP_MODEL_ADAPTERS=real uv run bookapp render ...  # real models via OpenRou
 - Product routes go under `/v1`; `/healthz` stays unversioned.
 
 ## The loop for every change
-spec slice (PRODUCT.md) → write code → build → tests → run it (Simulator with mocks / local API with fakes) → screenshot or curl → compare with the spec → fix.
-Don't report a change as done until it has been built, tested and run.
+spec slice (PRODUCT.md) → write code (with tests where "Tests" below requires them) → build → run the existing tests → run it (Simulator with mocks / local API with fakes) → screenshot or curl → compare with the spec → fix.
+Don't report a change as done until it has been built, the existing tests pass, and you've run it.
+
+## Tests (changed 2026-12-19)
+New tests are required only where a bug wouldn't be visible in the app:
+- **The spoiler cutoff:** nothing past the reader's position reaches a model request or a response.
+- **Book parsing and position matching** (`backend/pipeline`).
+- **The API contract:** the generated client is up to date, and every fixture decodes and maps to domain types.
+
+Everything else, including iOS screens and their models, ships without new tests: run it and look at it instead. Don't add tests outside these areas unless asked.
+
+The tests we already have stay and must pass. If a change makes one wrong, update it. Don't delete, skip or weaken a test to get a change through.
 
 ## iOS rules (non-negotiable)
 
@@ -73,7 +83,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 
 **Project**
 - NEVER edit `*.xcodeproj` / `project.pbxproj`. Change `ios/project.yml`, then run `cd ios && xcodegen generate`.
-- New features go in their own package under `ios/Packages/Features/<Name>/` with a test target.
+- New features go in their own package under `ios/Packages/Features/<Name>/`. A test target is optional (see "Tests").
 - NEVER edit `ios/Packages/APIClient/Sources/APIClient/Generated/`. Change the API, then run `ios/scripts/generate-api.sh` and commit the result.
 - Anything used across packages must be `public`. Keep everything else internal.
 
@@ -88,7 +98,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 - Use `@Observable` (never `ObservableObject`/`@Published`/`@StateObject`/`@ObservedObject`), `@State`, `@Bindable`, `@Environment`.
 - Use `NavigationStack(path:)` + `navigationDestination(for:)` with the `Route` enum. Never `NavigationView`.
 - Use `.task` / `.task(id:)` for async work (never `onAppear { Task {} }`) and `.onChange(of:) { old, new in }` (two parameters).
-- Use Swift Testing (`@Test`, `#expect`) for unit tests. Use XCUITest only for UI flows.
+- When you do write a test, use Swift Testing (`@Test`, `#expect`). Use XCUITest only for UI flows.
 - Use SwiftData `@Query` for cached lists, and `ContentUnavailableView` for empty/error states.
 - Never use `DispatchQueue`, Combine for new code, `AnyView`, or `GeometryReader` for layout without a written reason.
 

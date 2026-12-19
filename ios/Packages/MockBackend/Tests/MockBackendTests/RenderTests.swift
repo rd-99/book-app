@@ -20,7 +20,7 @@ struct RenderTests {
     }
 
     @Test func aRenderCanFail() async throws {
-        let mock = backend { $0.renderOutcome = .failed }
+        let mock = backend { $0.renderOutcome = .failed(at: .drawing) }
         let render = try await finish(try await mock.create(request), on: mock)
         #expect(render.status == .failed)
     }

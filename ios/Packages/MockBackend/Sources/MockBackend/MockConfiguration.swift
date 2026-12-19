@@ -14,6 +14,8 @@ public struct MockConfiguration: Sendable {
     public var renderOutcome: RenderOutcome
     /// How many times a render is polled before it ends: queued, running, then the outcome.
     public var pollsUntilFinished: Int
+    /// How long each `RenderStage` takes when a render is followed by its events.
+    public var stageTime: Duration
     /// One operation that always fails, and how.
     public var failure: Failure?
 
@@ -23,6 +25,7 @@ public struct MockConfiguration: Sendable {
         locateResult: LocateResult? = nil,
         renderOutcome: RenderOutcome = .done,
         pollsUntilFinished: Int = 2,
+        stageTime: Duration = .milliseconds(1500),
         failure: Failure? = nil
     ) {
         self.latency = latency
@@ -30,29 +33,33 @@ public struct MockConfiguration: Sendable {
         self.locateResult = locateResult
         self.renderOutcome = renderOutcome
         self.pollsUntilFinished = pollsUntilFinished
+        self.stageTime = stageTime
         self.failure = failure
     }
 
-    /// For tests and previews: no delay, renders finish on the first poll.
+    /// For tests and previews: no delay, renders finish at once.
     public static var instant: MockConfiguration {
-        MockConfiguration(latency: .zero, pollsUntilFinished: 0)
+        MockConfiguration(latency: .zero, pollsUntilFinished: 0, stageTime: .zero)
     }
 
     /// Reads the app's launch arguments:
     /// - `-mockInstant`: no delays.
-    /// - `-mockSlow`: every call takes 30 seconds, to look at loading states.
+    /// - `-mockSlow`: every call and render stage takes 30 seconds, to look at loading states.
     /// - `-mockFirstRun`: an empty library.
     /// - `-mockOffline books`: that call always fails as if offline. Any `Operation`'s name works.
     /// - `-mockImportRefused encrypted`: every import is refused. Any `ImportRefusal`'s name works.
     /// - `-mockLocate exact`, `choices` or `notFound`: what every locate finds.
+    /// - `-mockRenderFails drawing`: every render fails at that stage. Any `RenderStage`'s name works.
     public init(launchArguments: [String]) {
         self.init()
         if launchArguments.contains("-mockInstant") {
             latency = .zero
             pollsUntilFinished = 0
+            stageTime = .zero
         }
         if launchArguments.contains("-mockSlow") {
             latency = .seconds(30)
+            stageTime = .seconds(30)
         }
         if launchArguments.contains("-mockFirstRun") {
             library = []
@@ -62,6 +69,9 @@ public struct MockConfiguration: Sendable {
         }
         if let reason = Self.value(after: "-mockImportRefused", in: launchArguments).flatMap(ImportRefusal.init) {
             failure = Failure(.importBook, .importRefused(reason))
+        }
+        if let stage = Self.value(after: "-mockRenderFails", in: launchArguments).flatMap(RenderStage.init) {
+            renderOutcome = .failed(at: stage)
         }
         switch Self.value(after: "-mockLocate", in: launchArguments) {
         case "exact": locateResult = Fixtures.locatedExactly
@@ -77,7 +87,8 @@ public struct MockConfiguration: Sendable {
     }
 
     public enum RenderOutcome: Sendable {
-        case done, failed
+        case done
+        case failed(at: RenderStage)
     }
 
     public struct Failure: Sendable {
@@ -92,6 +103,7 @@ public struct MockConfiguration: Sendable {
 
     /// Every call the mock answers, one case per service method.
     public enum Operation: String, CaseIterable, Sendable {
-        case search, details, books, add, setProgress, importBook, locate, createRender, render, regenerate
+        case search, details, books, add, setProgress, importBook, locate
+        case createRender, render, renderEvents, regenerate, report
     }
 }

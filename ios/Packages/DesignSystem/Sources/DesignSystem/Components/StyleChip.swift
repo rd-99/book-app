@@ -38,7 +38,8 @@ public struct StyleChip: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .frame(minHeight: Spacing.minimumTapTarget)
+            // With the button's own padding, a little over the smallest tap target.
+            .frame(minHeight: Spacing.xLarge)
         }
     }
 }

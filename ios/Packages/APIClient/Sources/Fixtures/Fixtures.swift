@@ -34,6 +34,14 @@ public enum Fixtures {
         Bundle.module.requiredURL($0, "jpg")
     }
 
+    /// A small picture for each of `ArtStyle.presets`: the scenes above with a filter, until the
+    /// API has real ones.
+    public static let stylePreviews: [StyleID: URL] = Dictionary(
+        uniqueKeysWithValues: ArtStyle.presets.map { style in
+            let name = style.id.rawValue.trimmingPrefix("st_").replacing("_", with: "-")
+            return (style.id, Bundle.module.requiredURL("style-\(name)", "jpg"))
+        })
+
     /// Pictures of pages from Dracula, to capture where there's no camera.
     public static let testPages = [
         TestPage(name: "Paper page", file: "page-paper"),

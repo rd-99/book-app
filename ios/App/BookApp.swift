@@ -19,6 +19,10 @@ struct BookApp: App {
         ProcessInfo.processInfo.arguments.contains("-mockCameraDenied")
         ? MockCameraService(access: .denied) : DeviceCameraService()
 
+    /// A first run starts with no choices made, however often it's repeated.
+    private let settings: any SettingsStore =
+        ProcessInfo.processInfo.arguments.contains("-mockFirstRun") ? MockSettingsStore() : SavedSettingsStore()
+
     /// Chosen once, so the first screen is right from the first frame.
     private let launchPath = LastCapture.launchPath(after: .load())
 
@@ -37,6 +41,7 @@ struct BookApp: App {
             }
             .environment(\.captureService, captureService)
             .environment(\.cameraService, cameraService)
+            .environment(\.settingsStore, settings)
             .tint(.brand)
         }
     }

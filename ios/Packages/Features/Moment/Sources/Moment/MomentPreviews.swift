@@ -1,0 +1,135 @@
+import Core
+import Fixtures
+import MockBackend
+import SwiftUI
+
+/// The Moment screen on a mock set up for one state.
+private struct MomentPreview: View {
+    var configuration = MockConfiguration.instant
+
+    var body: some View {
+        NavigationStack {
+            if case .exact(let place) = Fixtures.locatedExactly {
+                MomentView(.new(Fixtures.dracula.id, place))
+            }
+        }
+        .mockBackend(MockBackend(configuration: configuration))
+    }
+}
+
+/// Three takes, and a first one in another style. With a Tweak, the last take has it.
+private struct TakesPreview: View {
+    var tweak: Tweak?
+    @State private var model: MomentModel?
+
+    private let backend = MockBackend(configuration: .instant)
+
+    var body: some View {
+        NavigationStack {
+            if let model { MomentScreen(model: model) }
+        }
+        .mockBackend(backend)
+        .task {
+            guard case .exact(let place) = Fixtures.locatedExactly else { return }
+            let anime = ArtStyle.presets[1].id
+            let model = MomentModel(.new(Fixtures.dracula.id, place), defaultStyle: ArtStyle.standard.id)
+            await model.follow(with: backend)
+            model.switchStyle(to: anime)
+            await model.follow(with: backend)
+            for _ in 0..<2 {
+                model.regenerate()
+                await model.follow(with: backend)
+            }
+            if let tweak {
+                model.change(with: tweak)
+                await model.follow(with: backend)
+            }
+            self.model = model
+        }
+    }
+}
+
+extension MockConfiguration {
+    /// Stays at the first step.
+    fileprivate static var drawing: MockConfiguration {
+        MockConfiguration(latency: .zero, stageTime: .seconds(3600))
+    }
+    fileprivate static var failing: MockConfiguration {
+        MockConfiguration(latency: .zero, renderOutcome: .failed(at: .drawing), stageTime: .zero)
+    }
+    fileprivate static var offline: MockConfiguration {
+        MockConfiguration(latency: .zero, failure: .init(.createRender, .offline))
+    }
+}
+
+#Preview("From the first step to the image") {
+    MomentPreview(configuration: MockConfiguration())
+}
+
+#Preview("Drawing") {
+    MomentPreview(configuration: .drawing)
+}
+
+#Preview("Drawing, dark") {
+    MomentPreview(configuration: .drawing).preferredColorScheme(.dark)
+}
+
+#Preview("Drawing, AX5") {
+    MomentPreview(configuration: .drawing).dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Done") {
+    MomentPreview()
+}
+
+#Preview("Done, dark") {
+    MomentPreview().preferredColorScheme(.dark)
+}
+
+#Preview("Done, AX5") {
+    MomentPreview().dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Failed") {
+    MomentPreview(configuration: .failing)
+}
+
+#Preview("Failed, dark") {
+    MomentPreview(configuration: .failing).preferredColorScheme(.dark)
+}
+
+#Preview("Failed, AX5") {
+    MomentPreview(configuration: .failing).dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Offline") {
+    MomentPreview(configuration: .offline)
+}
+
+#Preview("Offline, dark") {
+    MomentPreview(configuration: .offline).preferredColorScheme(.dark)
+}
+
+#Preview("Three takes") {
+    TakesPreview()
+}
+
+#Preview("Three takes, dark") {
+    TakesPreview().preferredColorScheme(.dark)
+}
+
+#Preview("Three takes, AX5") {
+    TakesPreview().dynamicTypeSize(.accessibility5)
+}
+
+#Preview("With a tweak") {
+    TakesPreview(tweak: QuickTweak.night.tweak)
+}
+
+#Preview("With a tweak, dark") {
+    TakesPreview(tweak: QuickTweak.night.tweak).preferredColorScheme(.dark)
+}
+
+#Preview("With a tweak, AX5") {
+    TakesPreview(tweak: QuickTweak.night.tweak).dynamicTypeSize(.accessibility5)
+}

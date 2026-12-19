@@ -71,7 +71,7 @@ For now there is **no offline understanding of the book**: no canon and no Looks
 
 **Simple path (2026-12-07):** §3 Story canon and the Look half of §4 Personalization are skipped for now (see [DEFERRED.md](DEFERRED.md)). Their sections below describe the simple versions.
 
-**Deferred (not in v1):** monetization, marketing and logo, Linear integration, user-uploaded books, social sharing, video or animation, on-device generation.
+**Deferred (not in v1):** monetization, marketing and logo, Linear integration, social sharing, video or animation, on-device generation. (User-uploaded books moved into v1 on 2026-12-10: see §7 "Where books come from".)
 
 ## 5. Notes carried from earlier discussion
 
@@ -127,7 +127,7 @@ reading → "what does this look like?" → open app (lands on Capture for the c
 ### v1 screens
 | Screen | Purpose |
 |---|---|
-| **Library** | My books and progress; add a book by searching the licensed catalog |
+| **Library** | My books and progress; add a book by searching the public-domain shelf, or import your own EPUB (§7 "Where books come from") |
 | **Capture** (home for the current book) | Camera first, plus "type instead" (page, chapter, phrase or a description). One tap from launching the app. |
 | **Confirm** | The resolved moment, or a choice of candidates |
 | **Moment** | The image; restyle, tweak a character, regenerate, favorite |
@@ -136,7 +136,7 @@ reading → "what does this look like?" → open app (lands on Capture for the c
 | **Settings** | Default style, edition, account (later) |
 
 ### First run
-Search for and pick a book → pick a default style (shown with 4–6 previews) → first capture → first image. Target: **under 60 seconds from install to the first image.**
+Pick a book (search the public-domain shelf, or import your own EPUB) → pick a default style (shown with 4–6 previews) → first capture → first image. Target: **under 60 seconds from install to the first image.**
 
 ### What we'll measure (targets in §13)
 - Time from opening the app to the image.
@@ -158,13 +158,25 @@ Search for and pick a book → pick a default style (shown with 4–6 previews) 
 | Topic | Decision |
 |---|---|
 | Source format | **EPUB** (prefer EPUB3, which can carry a print `page-list`) |
-| Choosing a book | **Search only.** Title or author search over the licensed catalog. |
+| Where books come from | **Two sources** (decided 2026-12-10): a **public-domain shelf** of well-known books that we add, and **bring your own book (BYOB)**: the reader imports an EPUB file they have. See "Where books come from" below. |
+| Choosing a book | **Search the shelf, or import a file.** Title or author search covers the public-domain shelf plus the reader's own imports, never anyone else's. |
 | Cutoff for a page photo | **Bottom of the page.** We assume the user has read what they photographed. Accepted trade-off: it can reveal a few lines they haven't reached yet. |
 | Series | **Not in v1.** Standalones or book 1 of a series only. Canon and progress are per book. |
-| Editions | **One canonical EPUB per book.** Page numbers work only if that EPUB has a `page-list`, and the UI shows which print edition they match (e.g. "Pages match the 2023 hardcover"). Without one, page entry is hidden. |
+| Editions | **One canonical EPUB per shelf book.** An imported book is its own edition: the reader's file is the text we match against. Page numbers work only if the EPUB has a `page-list`, and the UI shows which print edition they match (e.g. "Pages match the 2023 hardcover"). Without one, page entry is hidden. |
 | Cutoff when re-reading | The image shows the story **as of the requested moment**, even if the user has read further. A character who gets a scar in chapter 20 has no scar in chapter 5. |
-| When a book is processed | **When it's added to the catalog** (decided 2026-11-24). Simple path (2026-12-07): only ingestion (§7) runs then, and a book appears in catalog search once it's parsed. Canon extraction is skipped for now ([DEFERRED.md](DEFERRED.md) §8). |
-| Where matching runs | **Server.** The book text never ships to the device (licensing boundary). The device only sends what it read off the page. |
+| When a book is processed | **When it's added**: to the shelf (decided 2026-11-24), or on import (2026-12-10). Simple path (2026-12-07): only ingestion (§7) runs then, and a book can be used once it's parsed. Canon extraction is skipped for now ([DEFERRED.md](DEFERRED.md) §8). |
+| Where matching runs | **Server.** The book text never ships to the device (licensing boundary), even for an imported book. The device sends the file once and afterwards only what it read off the page. |
+
+### Where books come from (decided 2026-12-10)
+**1. The public-domain shelf.** Famous books that are out of copyright, added by us with `bookapp ingest add` (§12 "Ingestion"). Clean EPUBs come from Standard Ebooks or Project Gutenberg. Every reader sees the shelf in search, and its books are shared: one copy of the text, one shingle index, and renders cached across readers (§10).
+
+**2. Bring your own book (BYOB).** The reader imports an EPUB from the Files app, and the app uploads it once (§12 `POST /books`).
+- **Private to the reader.** An imported book is owned by whoever imported it. It never shows up in anyone else's search or library, and no other reader's request can locate or render in it. It's added to the importer's library automatically.
+- **The same parsing and checks as the shelf** (§7 "Ingestion pipeline", §12 "Ingestion"). It's usable once parsed, which takes seconds. If the self-check fails, the reader gets a plain reason ("We couldn't find chapters in this file"), and nothing is kept.
+- **Files we can't read are refused:** not an EPUB, over the size limit, or encrypted (DRM). The app says why.
+- **Importing the same file twice** returns the book already imported. A file that is the same as a shelf book (same SHA-256) adds the shelf book to the library instead of making a copy.
+- **Deleting:** the reader can remove an imported book. That deletes the file, its rows, its PositionRequests and the renders made from it. `DELETE /me` does the same for all their imports.
+- **Its renders are only that reader's**, because the render cache is keyed by book (§10).
 
 ### Ingestion pipeline (offline, once per book)
 ```
@@ -580,6 +592,7 @@ render_key = sha256( canonical_json({
 | Images | Disk cache + thumbnails from the CDN | No third-party image library in v1. |
 | Live camera OCR | **VisionKit `DataScannerViewController`** | Live text detection. **Auto-captures** when the page is steady, so there's no shutter to aim for. A shutter button remains as fallback. |
 | Screenshot and photo OCR | **Vision** text recognition | For Kindle screenshots chosen with `PhotosPicker` (filtered to screenshots, no full photo library permission needed). |
+| Book import (BYOB) | **`.fileImporter`** limited to EPUB (`UTType.epub`), then a `URLSession` upload task | Picks the reader's own EPUB from Files, iCloud Drive or another app's share sheet. The file is uploaded once and not kept on the phone (§7 "Where books come from"). |
 | Quick launch | **App Intents** + a Control widget | One intent powers the Control Center, Lock Screen, Action button and Shortcuts entry points. |
 | Live Activity | **ActivityKit**, updated by push from the server | Progress steps and a final thumbnail while the user is in Kindle or reading a paper book. |
 | Push | APNs | A fallback notification and the "ready" alert. |
@@ -593,7 +606,7 @@ SwiftUI Views  ──observe──►  @Observable feature models  ──call─
                                                                       PushService · LiveActivityService
 ```
 - **Views** are dumb: they render state and forward taps.
-- **Feature models** hold screen state and call services. These are the parts you unit-test.
+- **Feature models** hold screen state and call services. They can be unit-tested without any UI.
 - **Services** are protocols, each with a **real** and a **mock** implementation, injected through the SwiftUI environment. The mock implementation is what makes everything below possible.
 - No VIPER, no TCA: plain SwiftUI, with clear lines between the layers.
 
@@ -624,7 +637,7 @@ The Cast and Look editor screens are skipped for now. The full screen list is ke
 
 | Screen | Contents | States to design |
 |---|---|---|
-| **Library** | My books with progress; a search bar for the catalog | Empty (first run), search results, no results |
+| **Library** | My books with progress; a search bar for the public-domain shelf; **Import EPUB** (BYOB) | Empty (first run), search results, no results, importing, import failed (with the reason: not an EPUB, encrypted, too large, unreadable) |
 | **Book home** | Cover, progress ("Ch 12 · p. 214"), a big **Capture** button, recent Moments | Fresh book, in progress |
 | **Capture** | Live scanner (auto-capture), shutter fallback, "Use a screenshot", "Type instead" (page, chapter or a phrase) | Scanning, text detected, captured, offline, camera denied |
 | **Confirm** (sheet) | The matched position: "Ch 12 · The Masquerade · p. 214"; candidates when medium confidence | High confidence, candidates, low confidence (retake or type) |
@@ -661,6 +674,8 @@ Entry points from outside the app:
 - Uses the iOS 26 system design language (system materials and controls) instead of custom chrome.
 
 ### Testing
+**New tests are only required where a bug wouldn't be visible in the app** (decided 2026-12-19): the spoiler cutoff (§8), parsing and matching (§7), and the API contract. Screens and their models are checked with Previews and Simulator screenshots. Existing tests stay and must pass. The unit and UI-flow rows below are optional for now.
+
 | Layer | Tool | What it covers |
 |---|---|---|
 | Unit | **Swift Testing** | Feature models: confirm-card logic, checkbox edit behavior, step progress, offline states |
@@ -682,13 +697,13 @@ Entry points from outside the app:
 **The loop for each change:**
 
 ```
-spec slice (from this doc) → write code → build → unit tests
+spec slice (from this doc) → write code → build → existing tests
   → run in Simulator with mocks → screenshot → compare with spec → fix → commit
 ```
 
 **Build order (simple path, revised 2026-12-07; vertical slices, each one runs end to end with mocks):**
 1. Skeleton: XcodeGen project, DesignSystem, Core, the mock APIClient with fixtures, CLAUDE.md
-2. Library + catalog search
+2. Library + shelf search + EPUB import (BYOB)
 3. Capture (scanner, screenshot picker, test-page injection) → Confirm sheet
 4. Moment screen with streamed steps (mock SSE), variants, Style switcher
 5. Tweaks: text field and quick chips
@@ -824,8 +839,8 @@ No app update is needed, because the app only knows the domain names.
 ### Data stores (simple path, revised 2026-12-07)
 | Store | What lives there |
 |---|---|
-| **Postgres** | Catalog (Book, Chapter, Paragraph, PageMap), shingle index, users and devices, UserBook (progress), PositionRequest, Style, Render, Report, jobs, cost records |
-| **Object storage (private)** | Original EPUBs |
+| **Postgres** | Catalog (Book, Chapter, Paragraph, PageMap), shingle index, users and devices, UserBook (progress), PositionRequest, Style, Render, Report, jobs, cost records. A Book has an `owner`: none for a shelf book, the importing reader for a BYOB book (§7). |
+| **Object storage (private)** | Original EPUBs, shelf and imported alike |
 | **Object storage + CDN (images)** | Renders at **content-addressed, unguessable paths** (`/img/<render_key>.webp`), so identical renders share one file and the CDN caches it forever. Several sizes are served: thumbnail, screen and full. |
 
 - **Matching speed:** each book's shingle index is loaded into the matcher's memory the first time it's used (a few MB per book), so `locate` stays under 1 s (§7).
@@ -841,7 +856,8 @@ All under `/v1`, JSON, with bearer-token auth.
 | Area | Endpoints |
 |---|---|
 | Account | `POST /devices` (creates the anonymous account, returns a token) · `DELETE /me` (delete my data) · `POST /push-tokens` · `POST /live-activity-tokens` |
-| Catalog and library | `GET /catalog?q=` · `GET /library` · `POST /library` (add a book) · `PATCH /library/{book}` (edit progress, set style override) |
+| Catalog and library | `GET /catalog?q=` (the shelf plus my imports) · `GET /books/{book}` · `GET /library` · `POST /library` (add a shelf book) · `PATCH /library/{book}` (edit progress, set style override) |
+| Import (BYOB) | `POST /books` (multipart EPUB upload) → `{book_id, status}`, `201` when parsed, or `422` with the reason it was refused · `DELETE /books/{book}` (my imports only). Any route given a book the reader can't see answers `404`, the same as for a book that doesn't exist. |
 | Locate | `POST /books/{book}/locate` `{input: photo\|phrase\|page\|chapter, text, footer_hint, chapter_id, point}` → `{request_id, confidence: high\|medium\|low, candidates: [{seq, label, chapter: {id, order, title}, page}]}`. `text` is the OCR text, the phrase or the page number; chapter input sends `chapter_id` and `point` (`start\|middle\|end`). Low is a 200 with no candidates. |
 | Renders | `POST /renders` `{book, seq, style, tweak}` → `{render_id, status}` (instant if cached) · `GET /renders/{id}` · `GET /renders/{id}/events` (SSE steps) · `POST /renders/{id}/regenerate` |
 | Moments | `GET /books/{book}/moments` · `PATCH /moments/{id}` (favorite, chosen variant) |
@@ -871,18 +887,24 @@ Skipped for now: speculative jobs, and the VLM check and fix-up follow-up job.
 - **Tokens:** opaque, random tokens, stored hashed, sent as `Authorization: Bearer`. Sign in with Apple later links the identity to the existing account.
 - **Rate limits per account:** `locate` and `renders` get per-minute limits to stop runaway costs or abuse. No product limits in v1 (§10).
 - **Secrets:** provider API keys live only on the server host (`.env.prod` on the laptop during the MVP test, Secret Manager on GCP) and are read by workers. The app never sees them.
-- **Delete my data:** `DELETE /me` removes the account, edits, Looks, PositionRequests and the user's saved Moments. Shared cached images stay only if other users reference them.
+- **Delete my data:** `DELETE /me` removes the account, edits, Looks, PositionRequests, the user's saved Moments, and every book they imported (files, rows and renders). Shared cached images stay only if other users reference them.
 - **Content checks** run inside the render pipeline (§10), not as a separate service.
 
-### Ingestion (adding a book to the catalog)
-- **Command:** `bookapp ingest add path/to/book.epub` (a CLI on the backend, run by you).
+### Ingestion (adding a book)
+Two ways in (§7 "Where books come from", 2026-12-10), sharing one ingestion path:
+- **Shelf books:** `bookapp ingest add path/to/book.epub` (a CLI on the backend, run by you), for public-domain books. The book has no owner.
+- **Imported books (BYOB):** `POST /v1/books` with the reader's EPUB. The book is owned by that reader.
+  - The upload is capped by `BOOKAPP_MAX_UPLOAD_MB` (default 50) on top of the parser's own archive limits (entry size, total size, entry count).
+  - Encrypted (DRM) files are refused before parsing: an EPUB whose `META-INF/encryption.xml` encrypts content documents can't be read.
+  - Parsing runs inside the request for now, because it takes seconds. If big files make that slow, it moves to a worker job and the route answers `202`.
+  - What the reader sees when a file is refused is one plain reason, never the parser's report.
 - **What it runs (simple path, 2026-12-07):** §7 parsing only.
-- **When it's done:** the book is `ready` as soon as it's parsed, and it appears in catalog search.
+- **When it's done:** the book is `ready` as soon as it's parsed. A shelf book then appears in everyone's catalog search, an imported one only in its owner's.
 - No admin UI in v1. Ingestion status and failures appear in a Grafana dashboard.
-- **What `ingest add` checks** (added 2026-11-30, updated 2026-12-07):
-  - A book whose parser self-check fails is not added at all: no rows, no stored file. Its report is printed instead.
-  - The same file twice is refused, matched by its SHA-256.
-  - A second file with an ISBN already in the catalog is also refused. One canonical EPUB per book (§7), so a different file of the same book is a replacement, which goes through the stable-ID mapping.
+- **What ingestion checks** (added 2026-11-30, updated 2026-12-07 and 2026-12-10 for imports):
+  - A book whose parser self-check fails is not added at all: no rows, no stored file. Its report is printed instead (`ingest add`), or the reader gets the plain reason (import).
+  - The same file twice is refused on the shelf, matched by its SHA-256. For imports the SHA-256 is unique per owner: importing it again returns the existing book, and a file identical to a shelf book adds the shelf book to the reader's library instead.
+  - On the shelf, a second file with an ISBN already there is also refused. One canonical EPUB per shelf book (§7), so a different file of the same book is a replacement, which goes through the stable-ID mapping. Imports skip the ISBN check: two readers can import different editions of the same book.
   - Rows are written in one transaction, and the book is `ready` once they commit. `processing` and `failed` stay in the schema for when the canon comes back.
   - The original EPUB goes to the private bucket at `epubs/<sha256>.epub`. The database stores that key, never a host path.
   - Book IDs are random (`bk_` plus 10 base32 characters), so they don't reveal the catalog's size.
@@ -951,7 +973,7 @@ book-app/
 ### Build order (backend slices, simple path, revised 2026-12-07)
 1. Skeleton: FastAPI, Postgres, migrations, docker-compose, fake adapters, `openapi.yaml` generation, CI
 2. Ingestion: EPUB parsing → paragraphs and page map, the `ingest add` CLI; a book is ready once parsed
-3. Accounts, catalog and library: device tokens, catalog search, library and progress
+3. Accounts, catalog and library: device tokens, catalog search, library and progress. Added 2026-12-10: EPUB import (BYOB) with book ownership (§7 "Where books come from")
 4. Renders on fakes: the image-model adapter and a fake image model, the text window and prompt writer (§8), the render queue and worker, `POST /renders` and `GET /renders/{id}`, the images bucket
 5. `locate` (photo, phrase, page, chapter): the shingle index, fuzzy matching and the §7 test set
 6. Real model adapters (prompt writer + image model) and a small bake-off (§10)

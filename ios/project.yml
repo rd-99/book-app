@@ -40,12 +40,18 @@ packages:
     path: Packages/DesignSystem
   Capture:
     path: Packages/Capture
+  ImageLoading:
+    path: Packages/ImageLoading
   Library:
     path: Packages/Features/Library
   BookHome:
     path: Packages/Features/BookHome
   CaptureFlow:
     path: Packages/Features/CaptureFlow
+  Moment:
+    path: Packages/Features/Moment
+  StylePicker:
+    path: Packages/Features/StylePicker
 
 targets:
   BookApp:
@@ -59,9 +65,12 @@ targets:
       - package: MockBackend
       - package: DesignSystem
       - package: Capture
+      - package: ImageLoading
       - package: Library
       - package: BookHome
       - package: CaptureFlow
+      - package: Moment
+      - package: StylePicker
     settings:
       base:
         PRODUCT_NAME: BookApp

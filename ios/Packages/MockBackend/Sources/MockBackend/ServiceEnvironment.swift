@@ -10,15 +10,18 @@ extension EnvironmentValues {
     @Entry public var importService: any ImportService = MockBackend.shared
     @Entry public var locateService: any LocateService = MockBackend.shared
     @Entry public var renderService: any RenderService = MockBackend.shared
+    @Entry public var reportService: any ReportService = MockBackend.shared
+    @Entry public var settingsStore: any SettingsStore = MockSettingsStore.shared
 }
 
 extension View {
-    /// Uses one mock for all five services, e.g. a preview's empty library or failing search.
+    /// Uses one mock for all six services, e.g. a preview's empty library or failing search.
     public func mockBackend(_ backend: MockBackend) -> some View {
         environment(\.catalogService, backend)
             .environment(\.libraryService, backend)
             .environment(\.importService, backend)
             .environment(\.locateService, backend)
             .environment(\.renderService, backend)
+            .environment(\.reportService, backend)
     }
 }

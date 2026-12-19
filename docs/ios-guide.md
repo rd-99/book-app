@@ -23,7 +23,7 @@
 12. **Keep identity stable.** Use `Identifiable` models, never array indices as IDs, and lazy containers for long lists.
 13. **Images:** download → downsample to display size off the main thread → cache the decoded result → display.
 14. **Profile Release builds on a real device** with the SwiftUI instrument, Time Profiler and Hangs. Budgets are in §6.
-15. **The agent never edits `.pbxproj`.** Change `project.yml` and run `xcodegen generate`. Every change must build, pass tests and render its Previews before it's committed.
+15. **The agent never edits `.pbxproj`.** Change `project.yml` and run `xcodegen generate`. Every change must build, pass the existing tests and render its Previews before it's committed.
 
 ---
 
@@ -1265,6 +1265,8 @@ Use `swift test` only for packages that don't import UIKit/SwiftUI (`Core`). Eve
 
 ### Testing
 
+New tests are only required for the spoiler cutoff, parsing and matching, and the API contract (`CLAUDE.md` "Tests"). Screens are checked with Previews and Simulator screenshots. This table is for when you do write a test.
+
 | Layer | Tool | Rules |
 |---|---|---|
 | Unit (models, mapping, edit logic) | **Swift Testing** (`@Test`, `#expect`, `#require`, `@Test(arguments:)`, `@Suite`) | Test models with mocks, with no UI. Use `.zero` delays. Run in parallel by default |
@@ -1339,7 +1341,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 
 **Project**
 - NEVER edit `*.xcodeproj` / `project.pbxproj`. Change `ios/project.yml`, then run `cd ios && xcodegen generate`.
-- New features go in their own package under `ios/Packages/Features/<Name>/` with a test target.
+- New features go in their own package under `ios/Packages/Features/<Name>/`. A test target is optional (see "Tests").
 - Anything used across packages must be `public`. Keep everything else internal.
 
 **Architecture**
@@ -1353,7 +1355,7 @@ iOS 27-only APIs must be wrapped in `if #available(iOS 27, *)` with an iOS 26 fa
 - Use `@Observable` (never `ObservableObject`/`@Published`/`@StateObject`/`@ObservedObject`), `@State`, `@Bindable`, `@Environment`.
 - Use `NavigationStack(path:)` + `navigationDestination(for:)` with the `Route` enum. Never `NavigationView`.
 - Use `.task` / `.task(id:)` for async work (never `onAppear { Task {} }`) and `.onChange(of:) { old, new in }` (two parameters).
-- Use Swift Testing (`@Test`, `#expect`) for unit tests. Use XCUITest only for UI flows.
+- When you do write a test, use Swift Testing (`@Test`, `#expect`). Use XCUITest only for UI flows.
 - Use SwiftData `@Query` for cached lists, and `ContentUnavailableView` for empty/error states.
 - Never use `DispatchQueue`, Combine for new code, `AnyView`, or `GeometryReader` for layout without a written reason.
 
