@@ -53,6 +53,12 @@ public struct Tweak: Hashable, Sendable {
         self.text = trimmed
     }
 
+    /// As the server keeps it: lowercased, with single spaces. Two Tweaks that match here get the
+    /// same image.
+    public var normalized: String {
+        text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
     /// The length the server counts: Unicode code points, so some emoji count as several.
     public static func length(of text: String) -> Int {
         text.unicodeScalars.count

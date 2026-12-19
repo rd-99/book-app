@@ -7,7 +7,9 @@ import SwiftUI
 struct MomentScreen: View {
     @Environment(\.renderService) private var renderService
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: MomentModel
+    @FocusState private var isTweakFocused: Bool
 
     init(model: MomentModel) {
         _model = State(initialValue: model)
@@ -15,27 +17,43 @@ struct MomentScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: Spacing.large) {
-                TakePager(model: model)
+            VStack(spacing: Spacing.medium) {
+                TakePager(model: model) { isTweakFocused = true }
                     .id(model.styleID)
                     // Over what's below while an image is pinched larger.
                     .zIndex(1)
-                if let place = model.place {
-                    Text(place.label)
-                        .font(.bookPosition)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Spacing.large)
-                }
+                caption
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, Spacing.large)
                 StyleSwitcher(selection: model.styleID, choose: model.switchStyle)
                     .disabled(!model.canSwitchStyle)
-                MomentActions(model: model)
+                if typeSize.isAccessibilitySize { quickTweaks(areFloating: false) }
+                ReportButton(model: model)
                     .padding(.horizontal, Spacing.large)
             }
-            .padding(.vertical, Spacing.large)
+            .padding(.top, Spacing.small)
+            .padding(.bottom, Spacing.large)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaBar(edge: .bottom) {
+            VStack(spacing: Spacing.small) {
+                // The largest text would leave too little of the screen above them.
+                if !typeSize.isAccessibilitySize { quickTweaks(areFloating: true) }
+                TweakBar(model: model, isFocused: $isTweakFocused)
+            }
+        }
+        // Large text showing through the field would be hard to tell from what's in it.
+        .scrollEdgeEffectStyle(typeSize.isAccessibilitySize ? .hard : .automatic, for: .bottom)
         .navigationTitle("Moment")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Regenerate", systemImage: "arrow.clockwise", action: model.regenerate)
+                    .disabled(!model.canRegenerate)
+                    .accessibilityHint("Draws this image again")
+            }
+        }
         .task(id: connection) {
             if connection.isOpen { await model.follow(with: renderService) }
         }
@@ -44,6 +62,22 @@ struct MomentScreen: View {
         }
         .sensoryFeedback(.success, trigger: model.imagesShown)
         .onChange(of: model.takes) { old, new in announceEnd(of: old.first(where: \.isDrawing), in: new) }
+    }
+
+    private func quickTweaks(areFloating: Bool) -> some View {
+        QuickTweakRow(current: model.selectedTake?.tweak, isFloating: areFloating, choose: model.change)
+            .disabled(!model.canChange)
+    }
+
+    /// Where in the book it is, and the change it was drawn with.
+    @ViewBuilder private var caption: some View {
+        let place = model.place.map { Text($0.label).font(.bookPosition) }
+        let tweak = model.selectedTake?.tweak.map { Text($0).font(.subheadline).italic() }
+        switch (place, tweak) {
+        case (let place?, let tweak?): Text("\(place) · \(tweak)")
+        case (let only?, nil), (nil, let only?): only
+        case (nil, nil): EmptyView()
+        }
     }
 
     private func reportSent(_ report: ReportModel) {

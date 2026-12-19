@@ -17,8 +17,9 @@ private struct MomentPreview: View {
     }
 }
 
-/// Three takes, and a first one in another style.
+/// Three takes, and a first one in another style. With a Tweak, the last take has it.
 private struct TakesPreview: View {
+    var tweak: Tweak?
     @State private var model: MomentModel?
 
     private let backend = MockBackend(configuration: .instant)
@@ -37,6 +38,10 @@ private struct TakesPreview: View {
             await model.follow(with: backend)
             for _ in 0..<2 {
                 model.regenerate()
+                await model.follow(with: backend)
+            }
+            if let tweak {
+                model.change(with: tweak)
                 await model.follow(with: backend)
             }
             self.model = model
@@ -115,4 +120,16 @@ extension MockConfiguration {
 
 #Preview("Three takes, AX5") {
     TakesPreview().dynamicTypeSize(.accessibility5)
+}
+
+#Preview("With a tweak") {
+    TakesPreview(tweak: QuickTweak.night.tweak)
+}
+
+#Preview("With a tweak, dark") {
+    TakesPreview(tweak: QuickTweak.night.tweak).preferredColorScheme(.dark)
+}
+
+#Preview("With a tweak, AX5") {
+    TakesPreview(tweak: QuickTweak.night.tweak).dynamicTypeSize(.accessibility5)
 }

@@ -4,6 +4,8 @@ import SwiftUI
 struct MomentFailedView: View {
     let failure: MomentFailure
     let tryAgain: () -> Void
+    /// Goes to the field for changing the image.
+    let tryTweak: () -> Void
 
     var body: some View {
         ContentUnavailableView {
@@ -13,6 +15,10 @@ struct MomentFailedView: View {
         } actions: {
             Button("Try Again", action: tryAgain)
                 .buttonStyle(.borderedProminent)
+            // A change only helps when the artist couldn't draw it.
+            if failure == .notDrawn {
+                Button("Try a Tweak", action: tryTweak)
+            }
         }
     }
 }
