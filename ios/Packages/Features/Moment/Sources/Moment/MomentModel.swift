@@ -9,7 +9,7 @@ import Observation
     let place: Place?
     /// The style being shown. Nil for an existing image until the server has answered.
     private(set) var styleID: StyleID?
-    /// What to ask for in another style. Nil for an existing image until the server has answered.
+    /// What to ask for in another style or with a Tweak: the moment without one. Nil for an existing image until the server has answered.
     private var moment: RenderRequest?
     /// In every style, oldest first. At most one in each style is being drawn.
     private var allTakes: [MomentTake]
@@ -17,6 +17,8 @@ import Observation
     private var selections: [StyleID?: MomentTake.ID] = [:]
     /// Goes up with each new image that appears, for the haptic.
     private(set) var imagesShown = 0
+    /// What the reader is typing to change the image.
+    var draft = ""
     /// The sheet that asks what's wrong with an image, when it's up.
     var report: ReportModel?
 
@@ -88,11 +90,10 @@ import Observation
         update(take.id) {
             $0.render = render
             $0.styleID = render.styleID
+            $0.tweak = render.tweak
         }
         if moment == nil {
-            moment = RenderRequest(
-                bookID: render.bookID, seq: render.seq, styleID: render.styleID,
-                tweak: render.tweak.flatMap(Tweak.init))
+            moment = RenderRequest(bookID: render.bookID, seq: render.seq, styleID: render.styleID)
             styleID = render.styleID
         }
         try Task.checkCancellation()
@@ -131,34 +132,74 @@ import Observation
     }
 
     /// There has to be an image to draw again, and one is drawn at a time.
-    var canRegenerate: Bool { drawing == nil && takes.contains(where: \.isDone) }
+    var canRegenerate: Bool { drawing == nil && likeSelected.contains(where: \.isDone) }
 
-    /// Draws the same moment again and shows it, after the ones there are. One that failed earlier
-    /// is tried again instead of adding another.
+    /// Draws the image on screen again, with its Tweak if it has one, and shows it after the ones
+    /// there are. One that failed earlier is tried again instead of adding another.
     func regenerate() {
         guard canRegenerate else { return }
-        if let failed = takes.first(where: { !$0.isDone }) {
+        if let failed = likeSelected.first(where: { !$0.isDone }) {
             selection = failed.id
             tryAgain(failed.id)
-        } else if let original = takes.compactMap(\.render).first {
-            add(.variant(of: original.id), in: original.styleID)
+        } else if let original = likeSelected.compactMap(\.render).first {
+            add(.variant(of: original.id), in: original.styleID, tweak: original.tweak)
         }
+    }
+
+    /// The takes with the same Tweak as the one on screen, or with none if it has none.
+    private var likeSelected: [MomentTake] {
+        guard let selectedTake else { return [] }
+        return takes.filter { $0.tweak == selectedTake.tweak }
+    }
+
+    /// Whether the image can be changed: there's a moment to draw, and nothing is being drawn.
+    var canChange: Bool { moment != nil && drawing == nil }
+
+    /// Draws the moment with a change, in the style being shown. The server has one image for each
+    /// Tweak, so asking for the same one again goes back to it.
+    func change(with tweak: Tweak) {
+        guard canChange, let moment, let styleID else { return }
+        let same = takes.filter { $0.tweak == tweak.normalized }
+        if let drawn = same.last(where: \.isDone) {
+            selection = drawn.id
+        } else if let failed = same.last {
+            selection = failed.id
+            tryAgain(failed.id)
+        } else {
+            let request = RenderRequest(bookID: moment.bookID, seq: moment.seq, styleID: styleID, tweak: tweak)
+            add(.new(request), in: styleID, tweak: tweak.normalized)
+        }
+    }
+
+    /// How many characters there are too many of in the draft.
+    var draftExcess: Int {
+        max(0, Tweak.length(of: draft.trimmingCharacters(in: .whitespacesAndNewlines)) - Tweak.maximumLength)
+    }
+
+    var canSendDraft: Bool { canChange && Tweak(draft) != nil }
+
+    /// Changes the image as typed. Returns whether it could.
+    func sendDraft() -> Bool {
+        guard canChange, let tweak = Tweak(draft) else { return false }
+        draft = ""
+        change(with: tweak)
+        return true
     }
 
     /// Whether there's a moment to draw in another style yet.
     var canSwitchStyle: Bool { moment != nil }
 
-    /// Shows the moment in another style: the takes there are, or a first one, drawn now. One
-    /// being drawn in the old style carries on, and is there on switching back.
+    /// Shows the moment in another style: the takes there are, or a first one, drawn now without
+    /// any Tweak, which is for one image only. One being drawn in the old style carries on, and is there on switching back.
     func switchStyle(to id: StyleID) {
         guard id != styleID, let moment else { return }
         styleID = id
         guard takes.isEmpty else { return }
-        add(.new(RenderRequest(bookID: moment.bookID, seq: moment.seq, styleID: id, tweak: moment.tweak)), in: id)
+        add(.new(RenderRequest(bookID: moment.bookID, seq: moment.seq, styleID: id)), in: id)
     }
 
-    private func add(_ source: MomentTake.Source, in styleID: StyleID) {
-        let take = MomentTake(id: allTakes.count, source: source, styleID: styleID)
+    private func add(_ source: MomentTake.Source, in styleID: StyleID, tweak: String? = nil) {
+        let take = MomentTake(id: allTakes.count, source: source, styleID: styleID, tweak: tweak)
         allTakes.append(take)
         selection = take.id
     }

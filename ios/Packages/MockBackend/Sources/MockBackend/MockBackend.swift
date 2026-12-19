@@ -22,8 +22,9 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     private var polls: [RenderID: Int] = [:]
     private var startTimes: [RenderID: ContinuousClock.Instant] = [:]
     private var nextRenderNumber = 1
-    /// In the order they were first asked for.
-    private var styles: [StyleID] = []
+    /// Which scene each render shows: the next one each time, so that regenerating, another style
+    /// and a Tweak all visibly change the image.
+    private var pictures: [RenderID: Int] = [:]
 
     public init(configuration: MockConfiguration = MockConfiguration(), now: @escaping @Sendable () -> Date = Date.init)
     {
@@ -120,7 +121,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     public func create(_ request: RenderRequest) async throws -> Render {
         try await answer(.createRender)
         _ = try book(request.bookID)
-        let tweak = request.tweak.map(Self.asTheServerKeepsIt)
+        let tweak = request.tweak?.normalized
         let drawn = renders.values
             .filter { $0.bookID == request.bookID && $0.seq == request.seq && $0.styleID == request.styleID }
             .filter { $0.tweak == tweak && $0.status.isDone }
@@ -179,15 +180,9 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
 
     private func outcome(of render: Render) -> RenderStatus {
         switch configuration.renderOutcome {
-        case .done: .done(imageURL: Fixtures.sceneURLs[picture(for: render) % Fixtures.sceneURLs.count])
+        case .done: .done(imageURL: Fixtures.sceneURLs[pictures[render.id, default: 0]])
         case .failed: .failed
         }
-    }
-
-    /// The next picture for each variant, and starting one later for each style, so that both
-    /// visibly change the image.
-    private func picture(for render: Render) -> Int {
-        render.variant + (styles.firstIndex(of: render.styleID) ?? 0)
     }
 
     public func regenerate(_ id: RenderID) async throws -> Render {
@@ -237,13 +232,8 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
             id: id, bookID: bookID, seq: seq, styleID: styleID, tweak: tweak, variant: variant, status: .queued)
         renders[id] = render
         startTimes[id] = .now
-        if !styles.contains(styleID) { styles.append(styleID) }
+        pictures[id] = pictures.count % Fixtures.sceneURLs.count
         return render
-    }
-
-    /// Lowercased, with single spaces, as the server stores a Tweak.
-    private static func asTheServerKeepsIt(_ tweak: Tweak) -> String {
-        tweak.text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
 

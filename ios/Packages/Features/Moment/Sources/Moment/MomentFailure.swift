@@ -9,7 +9,7 @@ struct MomentFailure: Equatable {
     /// The artist gave up. Trying again asks for it afresh.
     static let notDrawn = MomentFailure(
         title: "Couldn't Draw This One",
-        message: "Something went wrong while drawing it. Trying again often works.",
+        message: "Something went wrong while drawing it. Try again, or try a tweak.",
         systemImage: "paintbrush.pointed"
     )
 

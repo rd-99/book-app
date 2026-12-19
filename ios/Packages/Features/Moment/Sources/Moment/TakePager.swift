@@ -5,6 +5,8 @@ import SwiftUI
 /// The takes side by side, one to a page, with dots for where the reader is.
 struct TakePager: View {
     let model: MomentModel
+    /// Goes to the field for changing the image.
+    let tryTweak: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The page on screen. It follows `model.selection` one update later, because the scroll view
@@ -21,6 +23,8 @@ struct TakePager: View {
                     ForEach(model.takes) { take in
                         MomentCanvas(phase: take.phase, description: description(of: take)) {
                             model.tryAgain(take.id)
+                        } tryTweak: {
+                            tryTweak()
                         } imageShown: {
                             model.imageShown(take.id)
                         }
@@ -60,7 +64,8 @@ struct TakePager: View {
 
     /// The server doesn't describe its images yet, so this says which moment it is.
     private func description(of take: MomentTake) -> String {
-        let subject = model.place.map(\.label) ?? "this moment"
+        let moment = model.place.map(\.label) ?? "this moment"
+        let subject = take.tweak.map { "\(moment), changed to: \($0)" } ?? moment
         guard model.takes.count > 1 else { return "Illustration of \(subject)" }
         let number = (model.takes.firstIndex { $0.id == take.id } ?? 0) + 1
         return "Illustration \(number) of \(subject)"

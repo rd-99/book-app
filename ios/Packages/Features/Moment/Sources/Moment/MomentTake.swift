@@ -1,13 +1,16 @@
 import Core
 import Foundation
 
-/// One image of the moment, being drawn or drawn: the first, or one more from Regenerate.
+/// One image of the moment, being drawn or drawn: the first, or one more from Regenerate
+/// or a Tweak.
 struct MomentTake: Identifiable, Equatable {
     /// In the order they were asked for.
     let id: Int
     let source: Source
     /// Nil for an existing image until the server has answered.
     var styleID: StyleID?
+    /// The change it was drawn with, as the server keeps it.
+    var tweak: String?
     /// Nil until the server has answered, and when it's to be asked again.
     var render: Render?
     var phase = Phase.drawing(.waiting)

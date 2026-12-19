@@ -10,6 +10,7 @@ struct MomentCanvas: View {
     /// What VoiceOver says the image is.
     let description: String
     let tryAgain: () -> Void
+    let tryTweak: () -> Void
     /// Called when the image appears.
     let imageShown: () -> Void
 
@@ -24,7 +25,8 @@ struct MomentCanvas: View {
                     .aspectRatio(Self.shape, contentMode: .fit)
                     .transition(.opacity)
             case .failed(let failure):
-                MomentFailedView(failure: failure, tryAgain: tryAgain).transition(.opacity)
+                MomentFailedView(failure: failure, tryAgain: tryAgain, tryTweak: tryTweak)
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
