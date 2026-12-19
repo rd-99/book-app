@@ -4,7 +4,7 @@ import Foundation
 
 /// The catalog, library, import, locate and render services in one, kept in memory for the session:
 /// an added book shows up in the library, progress moves, and a render goes from queued to its
-/// outcome as it's polled.
+/// outcome as it's polled or followed.
 ///
 /// A cancelled call throws `CancellationError`, never a `ServiceError`.
 public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService {
@@ -18,6 +18,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     private var imports: [String: BookSummary] = [:]
     private var renders: [RenderID: Render] = [:]
     private var polls: [RenderID: Int] = [:]
+    private var startTimes: [RenderID: ContinuousClock.Instant] = [:]
     private var nextRenderNumber = 1
 
     public init(configuration: MockConfiguration = MockConfiguration(), now: @escaping @Sendable () -> Date = Date.init)
@@ -132,16 +133,51 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         polls[id] = count
         let status: RenderStatus =
             if count > configuration.pollsUntilFinished {
-                switch configuration.renderOutcome {
-                case .done: .done(imageURL: Fixtures.sceneURLs[render.variant % Fixtures.sceneURLs.count])
-                case .failed: .failed
-                }
+                outcome(of: render)
             } else {
                 count == 1 && configuration.pollsUntilFinished > 1 ? .queued : .running
             }
         let updated = render.with(status)
         renders[id] = updated
         return updated
+    }
+
+    public nonisolated func events(for id: RenderID) -> AsyncThrowingStream<RenderEvent, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    try await follow(id) { continuation.yield($0) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Sends each stage at its time since the render was asked for, whether or not anyone was
+    /// connected then. So stages that are over are sent at once, as a replay.
+    private func follow(_ id: RenderID, send: @Sendable (RenderEvent) -> Void) async throws {
+        try await answer(.renderEvents)
+        guard let render = renders[id], var time = startTimes[id] else { throw ServiceError.notFound }
+        if let last = render.status.lastEvent { return send(last) }
+        for stage in RenderStage.allCases {
+            send(.stage(stage))
+            time += configuration.stageTime
+            try await Task.sleep(until: time)
+            if case .failed(at: stage) = configuration.renderOutcome { break }
+        }
+        let status = outcome(of: render)
+        renders[id] = render.with(status)
+        if let last = status.lastEvent { send(last) }
+    }
+
+    private func outcome(of render: Render) -> RenderStatus {
+        switch configuration.renderOutcome {
+        case .done: .done(imageURL: Fixtures.sceneURLs[render.variant % Fixtures.sceneURLs.count])
+        case .failed: .failed
+        }
     }
 
     public func regenerate(_ id: RenderID) async throws -> Render {
@@ -183,6 +219,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         let render = Render(
             id: id, bookID: bookID, seq: seq, styleID: styleID, tweak: tweak, variant: variant, status: .queued)
         renders[id] = render
+        startTimes[id] = .now
         return render
     }
 
@@ -195,6 +232,15 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
 extension RenderStatus {
     fileprivate var isDone: Bool {
         if case .done = self { true } else { false }
+    }
+
+    /// The event that says the render is over, if it is.
+    fileprivate var lastEvent: RenderEvent? {
+        switch self {
+        case .queued, .running: nil
+        case .done(let imageURL): .completed(imageURL: imageURL)
+        case .failed: .failed
+        }
     }
 }
 
