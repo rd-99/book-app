@@ -2,12 +2,14 @@ import Core
 import Fixtures
 import Foundation
 
-/// The catalog, library, import, locate and render services in one, kept in memory for the session:
+/// The catalog, library, import, locate, render and report services in one, kept in memory for the session:
 /// an added book shows up in the library, progress moves, and a render goes from queued to its
 /// outcome as it's polled or followed.
 ///
 /// A cancelled call throws `CancellationError`, never a `ServiceError`.
-public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService {
+public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService,
+    ReportService
+{
     /// The one the app and previews share when nothing else is injected.
     public static let shared = MockBackend()
 
@@ -199,6 +201,13 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         return start(
             bookID: original.bookID, seq: original.seq, styleID: original.styleID, tweak: original.tweak, variant: next
         )
+    }
+
+    // MARK: ReportService
+
+    public func report(_ id: RenderID, because reason: ReportReason) async throws {
+        try await answer(.report)
+        guard renders[id] != nil else { throw ServiceError.notFound }
     }
 
     // MARK: Helpers

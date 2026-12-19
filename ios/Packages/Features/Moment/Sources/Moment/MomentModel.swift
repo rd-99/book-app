@@ -17,6 +17,8 @@ import Observation
     private var selections: [StyleID?: MomentTake.ID] = [:]
     /// Goes up with each new image that appears, for the haptic.
     private(set) var imagesShown = 0
+    /// The sheet that asks what's wrong with an image, when it's up.
+    var report: ReportModel?
 
     private var shown: Set<MomentTake.ID> = []
     /// Requests the server hasn't answered. The model owns them, not the screen, so going to the
@@ -46,6 +48,9 @@ import Observation
         get { selections[styleID] ?? takes.last?.id }
         set { selections[styleID] = newValue }
     }
+
+    /// The take on screen.
+    var selectedTake: MomentTake? { takes.first { $0.id == selection } }
 
     /// The take being drawn in this style, if one is.
     var drawing: MomentTake? { takes.first(where: \.isDrawing) }
@@ -156,6 +161,21 @@ import Observation
         let take = MomentTake(id: allTakes.count, source: source, styleID: styleID)
         allTakes.append(take)
         selection = take.id
+    }
+
+    // MARK: This looks wrong
+
+    /// There has to be an image on screen to report.
+    var canReport: Bool { selectedTake?.isDone == true }
+
+    func startReport() {
+        guard let take = selectedTake, take.isDone, let render = take.render else { return }
+        report = ReportModel(render.id, takeID: take.id)
+    }
+
+    func reportSent(_ sent: ReportModel) {
+        update(sent.takeID) { $0.isReported = true }
+        report = nil
     }
 
     func imageShown(_ id: MomentTake.ID) {

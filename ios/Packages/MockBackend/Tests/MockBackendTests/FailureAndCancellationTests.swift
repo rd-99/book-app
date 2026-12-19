@@ -53,6 +53,7 @@ struct FailureAndCancellationTests {
         case .render: _ = try await mock.render(RenderID("rnd_missing"))
         case .renderEvents: for try await _ in mock.events(for: RenderID("rnd_missing")) {}
         case .regenerate: _ = try await mock.regenerate(RenderID("rnd_missing"))
+        case .report: try await mock.report(RenderID("rnd_missing"), because: .spoiler)
         }
     }
 }
