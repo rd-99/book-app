@@ -29,11 +29,7 @@ struct MomentScreen: View {
                 }
                 StyleSwitcher(selection: model.styleID, choose: model.switchStyle)
                     .disabled(!model.canSwitchStyle)
-                Button("Regenerate", systemImage: "arrow.clockwise", action: model.regenerate)
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .disabled(!model.canRegenerate)
-                    .accessibilityHint("Draws this moment again")
+                MomentActions(model: model)
                     .padding(.horizontal, Spacing.large)
             }
             .padding(.vertical, Spacing.large)
@@ -43,8 +39,16 @@ struct MomentScreen: View {
         .task(id: connection) {
             if connection.isOpen { await model.follow(with: renderService) }
         }
+        .sheet(item: $model.report) { report in
+            ReportView(model: report) { reportSent(report) }
+        }
         .sensoryFeedback(.success, trigger: model.imagesShown)
         .onChange(of: model.takes) { old, new in announceEnd(of: old.first(where: \.isDrawing), in: new) }
+    }
+
+    private func reportSent(_ report: ReportModel) {
+        model.reportSent(report)
+        AccessibilityNotification.Announcement("Thanks for telling us").post()
     }
 
     /// Open while the app is on screen. Closing it only stops listening, not the drawing.

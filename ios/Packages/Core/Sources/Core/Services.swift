@@ -43,3 +43,8 @@ public protocol RenderService: Sendable {
     /// Draws the same moment again, as its next variant.
     func regenerate(_ id: RenderID) async throws -> Render
 }
+
+public protocol ReportService: Sendable {
+    /// Says an image looks wrong. Nobody reviews it; it's counted to see what to improve.
+    func report(_ id: RenderID, because reason: ReportReason) async throws
+}

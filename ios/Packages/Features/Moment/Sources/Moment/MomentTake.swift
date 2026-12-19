@@ -13,6 +13,8 @@ struct MomentTake: Identifiable, Equatable {
     var phase = Phase.drawing(.waiting)
     /// Goes up when the reader tries again.
     var attempt = 0
+    /// Whether the reader has said it looks wrong.
+    var isReported = false
 
     /// How to ask the server for it.
     enum Source: Equatable {
