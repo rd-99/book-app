@@ -91,6 +91,21 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.bookapp.tests
         GENERATE_INFOPLIST_FILE: YES
 
+  # The main loop, tapped through on the mock services.
+  AppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: AppUITests
+    dependencies:
+      - target: BookApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.bookapp.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        # XCTestCase isn't on the main actor; each test says it is.
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+
 schemes:
   BookApp:
     build:
@@ -103,6 +118,7 @@ schemes:
       gatherCoverageData: true
       targets:
         - BookAppTests
+        - AppUITests
         - package: Core/CoreTests
         - package: APIClient/APIClientTests
         - package: MockBackend/MockBackendTests
