@@ -6,8 +6,9 @@ import SwiftUI
 /// The frame an image is drawn in: the steps first, then the image in the same place. It has an
 /// image's shape, and grows taller when large text needs the room.
 struct MomentCanvas: View {
-    let phase: MomentModel.Phase
-    let place: Place?
+    let phase: MomentTake.Phase
+    /// What VoiceOver says the image is.
+    let description: String
     let tryAgain: () -> Void
     /// Called when the image appears.
     let imageShown: () -> Void
@@ -35,11 +36,6 @@ struct MomentCanvas: View {
 
     private var isDone: Bool {
         if case .done = phase { true } else { false }
-    }
-
-    /// The server doesn't describe its images yet, so this says which moment it is.
-    private var description: String {
-        if let place { "Illustration of \(place.label)" } else { "Illustration of this moment" }
     }
 
     /// Renders are portrait, 3:4 (PRODUCT.md §10).
