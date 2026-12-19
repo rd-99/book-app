@@ -19,9 +19,13 @@ struct MomentCanvas: View {
             Color.clear.aspectRatio(Self.shape, contentMode: .fit)
             switch phase {
             case .drawing(let stage):
-                DrawingSteps(stage: stage).transition(.opacity)
+                DrawingSteps(stage: stage)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("drawing-steps")
+                    .transition(.opacity)
             case .done(let imageURL):
                 LoadedImage(url: imageURL, description: description, loaded: imageShown)
+                    .accessibilityIdentifier("moment-image")
                     .aspectRatio(Self.shape, contentMode: .fit)
                     .transition(.opacity)
             case .failed(let failure):

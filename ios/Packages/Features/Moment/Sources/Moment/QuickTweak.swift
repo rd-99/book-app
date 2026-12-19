@@ -1,7 +1,7 @@
 import Core
 
 /// The Tweaks offered as chips (PRODUCT.md §9 "Tweaks").
-enum QuickTweak: CaseIterable, Hashable {
+enum QuickTweak: String, CaseIterable {
     case night, rain, closer, wider, expression
 
     var title: String {

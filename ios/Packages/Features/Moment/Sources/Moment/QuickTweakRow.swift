@@ -45,6 +45,7 @@ struct QuickTweakRow: View {
         }
         .buttonBorderShape(.capsule)
         .accessibilityLabel(quick.title)
+        .accessibilityIdentifier("tweak-\(quick.rawValue)")
         .accessibilityHint("Draws this moment again with the change")
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }

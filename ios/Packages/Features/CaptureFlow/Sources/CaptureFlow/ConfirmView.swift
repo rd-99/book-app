@@ -110,6 +110,7 @@ private struct OnePlace: View {
             .controlSize(.large)
             .disabled(isSaving)
             .accessibilityLabel(isSaving ? "Saving your place" : "Confirm")
+            .accessibilityIdentifier("confirm-place")
         }
         .padding(.top, Spacing.large)
     }
