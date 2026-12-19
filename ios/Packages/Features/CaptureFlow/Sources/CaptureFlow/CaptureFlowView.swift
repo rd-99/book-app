@@ -41,7 +41,9 @@ public struct CaptureFlowView: View {
             }
             .navigationTitle("Capture")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(showsCamera ? .dark : nil, for: .navigationBar)
+            // Once it's on screen: when the app opens here, a bar that's dark from the start leaves the
+            // clock black on black.
+            .toolbarColorScheme(showsCamera && model.isOnScreen ? .dark : nil, for: .navigationBar)
             .toolbar {
                 #if DEBUG
                     ToolbarItem(placement: .primaryAction) { TestPageMenu { page in await model.inject(page) } }

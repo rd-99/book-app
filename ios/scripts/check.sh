@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Only our source folders: build/ also holds Apple's checked-out packages.
-sources=(App AppTests Packages Tools)
+sources=(App AppTests AppUITests Packages Tools)
 destination='platform=iOS Simulator,name=iPhone 17'
 log=build/check.log
 

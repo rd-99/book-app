@@ -10,7 +10,7 @@ import SwiftUI
     let bookID: BookID
     let camera = PageCamera()
     /// Whether the screen is showing: not under another one, where the camera is paused.
-    var isOnScreen = true
+    var isOnScreen = false
     private var bookTitle: String?
     /// Nil until the reader has been asked.
     private(set) var cameraAccess: CameraAccess?

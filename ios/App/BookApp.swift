@@ -19,6 +19,9 @@ struct BookApp: App {
         ProcessInfo.processInfo.arguments.contains("-mockCameraDenied")
         ? MockCameraService(access: .denied) : DeviceCameraService()
 
+    /// Chosen once, so the first screen is right from the first frame.
+    private let launchPath = LastCapture.launchPath(after: .load())
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -26,10 +29,10 @@ struct BookApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-designSystemGallery") {
                         DesignSystemGallery()
                     } else {
-                        RootView().mockBackend(backend)
+                        RootView(launchPath: launchPath).mockBackend(backend)
                     }
                 #else
-                    RootView().mockBackend(backend)
+                    RootView(launchPath: launchPath).mockBackend(backend)
                 #endif
             }
             .environment(\.captureService, captureService)
