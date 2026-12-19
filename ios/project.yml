@@ -48,6 +48,8 @@ packages:
     path: Packages/Features/BookHome
   CaptureFlow:
     path: Packages/Features/CaptureFlow
+  Moment:
+    path: Packages/Features/Moment
 
 targets:
   BookApp:
@@ -65,6 +67,7 @@ targets:
       - package: Library
       - package: BookHome
       - package: CaptureFlow
+      - package: Moment
     settings:
       base:
         PRODUCT_NAME: BookApp
