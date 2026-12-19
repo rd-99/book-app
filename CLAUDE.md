@@ -38,7 +38,7 @@ cd ios/Packages/Core && swift test          # one package on its own
 ```
 - Adding a package: list it under `packages:` in `ios/project.yml`, add `- package: Name` to the BookApp target's dependencies, and add `- package: Name/NameTests` to the scheme's test targets.
 - When an asset catalog is added to the app, it must contain an `AppIcon` set or the build fails.
-- The app runs on `MockBackend` (debug and, until slice 8, release). Launch arguments: `-mockInstant` (no delays), `-mockFirstRun` (empty library), `-mockSlow` (30 s per call, for loading states), `-mockOffline <call>` (e.g. `books`: that call always fails). Previews and tests configure their own with `MockConfiguration` and inject it with `.mockBackend(_:)`.
+- The app runs on `MockBackend` (debug and, until slice 8, release). Launch arguments: `-mockInstant` (no delays), `-mockFirstRun` (empty library), `-mockSlow` (30 s per call, for loading states), `-mockOffline <call>` (e.g. `books`: that call always fails), `-mockImportRefused <reason>` (e.g. `encrypted`). Previews and tests configure their own with `MockConfiguration` and inject it with `.mockBackend(_:)`.
 - `-designSystemGallery` (debug builds) opens every DesignSystem token and component on one screen, for Simulator screenshots in light, dark and AX5.
 
 **Backend** (run from `backend/`; uv 0.12, Python 3.13):

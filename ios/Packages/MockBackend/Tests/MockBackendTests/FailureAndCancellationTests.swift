@@ -1,4 +1,5 @@
 import Core
+import Foundation
 import Testing
 
 @testable import MockBackend
@@ -46,6 +47,7 @@ struct FailureAndCancellationTests {
         case .books: _ = try await mock.books()
         case .add: _ = try await mock.add(dracula.id)
         case .setProgress: _ = try await mock.setProgress(of: dracula.id, to: 1)
+        case .importBook: _ = try await mock.importBook(from: URL(filePath: "/Emma.epub"))
         case .locate: _ = try await mock.locate(.page("1"), in: dracula.id)
         case .createRender: _ = try await mock.create(request)
         case .render: _ = try await mock.render(RenderID("rnd_missing"))

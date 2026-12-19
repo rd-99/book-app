@@ -6,10 +6,15 @@ import SwiftUI
 private struct LibraryPreview: View {
     var configuration = MockConfiguration.instant
     var searchText = ""
+    var importing: String?
 
     private var model: LibraryModel {
         let model = LibraryModel()
         model.searchText = searchText
+        if let importing {
+            let backend = MockBackend(configuration: configuration)
+            model.startImport(of: URL(filePath: importing), with: backend, into: backend)
+        }
         return model
     }
 
@@ -107,4 +112,38 @@ extension MockConfiguration {
 
 #Preview("Search failed, dark") {
     LibraryPreview(configuration: .searchOffline, searchText: "ra").preferredColorScheme(.dark)
+}
+
+#Preview("Importing") {
+    LibraryPreview(configuration: .loading, importing: "/Emma.epub")
+}
+
+#Preview("Importing, dark") {
+    LibraryPreview(configuration: .loading, importing: "/Emma.epub").preferredColorScheme(.dark)
+}
+
+extension MockConfiguration {
+    fileprivate static func refusing(_ reason: ImportRefusal) -> MockConfiguration {
+        MockConfiguration(latency: .zero, failure: .init(.importBook, .importRefused(reason)))
+    }
+}
+
+#Preview("Import failed: not an EPUB") {
+    LibraryPreview(configuration: .refusing(.notEPUB), importing: "/Emma.epub")
+}
+
+#Preview("Import failed: encrypted") {
+    LibraryPreview(configuration: .refusing(.encrypted), importing: "/Emma.epub")
+}
+
+#Preview("Import failed: too large") {
+    LibraryPreview(configuration: .refusing(.tooLarge), importing: "/Emma.epub")
+}
+
+#Preview("Import failed: unreadable") {
+    LibraryPreview(configuration: .refusing(.unreadable), importing: "/Emma.epub")
+}
+
+#Preview("Import failed, dark") {
+    LibraryPreview(configuration: .refusing(.encrypted), importing: "/Emma.epub").preferredColorScheme(.dark)
 }

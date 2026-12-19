@@ -2,7 +2,7 @@ import Core
 import Foundation
 import Observation
 
-/// The Library screen's state: the reader's books, and the shelf search over them.
+/// The Library screen's state: the reader's books, the shelf search, and a file being imported.
 @Observable final class LibraryModel {
     /// Most recently changed first, as the server sends them.
     private(set) var books: Loadable<[LibraryBook]> = .idle
@@ -12,12 +12,15 @@ import Observation
     private(set) var results: Loadable<[BookSummary]> = .idle
     /// The results being added to the library right now.
     private(set) var adding: Set<BookID> = []
-    /// Goes up with each book added, for the haptic.
+    /// The name of the file being imported, if one is.
+    private(set) var importingFile: String?
+    /// Goes up with each book added or imported, for the haptic.
     private(set) var booksAdded = 0
     /// What went wrong with something the reader did while the books stayed on screen.
     var alert: LibraryAlert?
 
     private var searchAttempt = 0
+    @ObservationIgnored private var importTask: Task<Void, Never>?
 
     // MARK: My books
 
@@ -107,6 +110,45 @@ import Observation
             // Nothing to tell the reader.
         } catch {
             alert = LibraryAlert(title: "Couldn't Add “\(book.title)”", message: error.localizedDescription)
+        }
+    }
+
+    // MARK: Import
+
+    /// Imports a file the reader picked. The model owns the task, not the screen, so opening a book
+    /// meanwhile doesn't stop the import.
+    func startImport(of file: URL, with importer: any ImportService, into library: any LibraryService) {
+        guard importTask == nil else { return }
+        importingFile = file.lastPathComponent
+        importTask = Task {
+            await importBook(from: file, with: importer, into: library)
+            importingFile = nil
+            importTask = nil
+        }
+    }
+
+    func cancelImport() {
+        importTask?.cancel()
+    }
+
+    func couldNotOpenFile(_ error: any Error) {
+        alert = LibraryAlert(title: "Couldn't Open the File", message: error.localizedDescription)
+    }
+
+    private func importBook(
+        from file: URL, with importer: any ImportService, into library: any LibraryService
+    ) async {
+        // A file from the Files app can only be read between these two calls.
+        let isScoped = file.startAccessingSecurityScopedResource()
+        defer { if isScoped { file.stopAccessingSecurityScopedResource() } }
+        do {
+            _ = try await importer.importBook(from: file)
+            booksAdded += 1
+            await refresh(from: library)
+        } catch is CancellationError {
+            // The reader cancelled it.
+        } catch {
+            alert = LibraryAlert(title: "Couldn't Import This File", message: error.localizedDescription)
         }
     }
 }

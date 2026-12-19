@@ -2,18 +2,20 @@ import Core
 import Fixtures
 import Foundation
 
-/// The catalog, library, locate and render services in one, kept in memory for the session:
+/// The catalog, library, import, locate and render services in one, kept in memory for the session:
 /// an added book shows up in the library, progress moves, and a render goes from queued to its
 /// outcome as it's polled.
 ///
 /// A cancelled call throws `CancellationError`, never a `ServiceError`.
-public actor MockBackend: CatalogService, LibraryService, LocateService, RenderService {
+public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService {
     /// The one the app and previews share when nothing else is injected.
     public static let shared = MockBackend()
 
     private let configuration: MockConfiguration
     private let now: @Sendable () -> Date
     private var library: [BookID: LibraryBook]
+    /// The reader's imported books, by file name.
+    private var imports: [String: BookSummary] = [:]
     private var renders: [RenderID: Render] = [:]
     private var polls: [RenderID: Int] = [:]
     private var nextRenderNumber = 1
@@ -30,7 +32,7 @@ public actor MockBackend: CatalogService, LibraryService, LocateService, RenderS
     public func search(_ query: CatalogQuery) async throws -> [BookSummary] {
         try await answer(.search)
         let words = query.text.lowercased()
-        return MockCatalog.books.filter { book in
+        return (MockCatalog.books + imports.values).filter { book in
             ([book.title] + book.authors).contains { $0.lowercased().contains(words) }
         }
     }
@@ -49,6 +51,10 @@ public actor MockBackend: CatalogService, LibraryService, LocateService, RenderS
 
     public func add(_ bookID: BookID) async throws -> LibraryBook {
         try await answer(.add)
+        return try addToLibrary(bookID)
+    }
+
+    private func addToLibrary(_ bookID: BookID) throws -> LibraryBook {
         if let existing = library[bookID] { return existing }
         let date = now()
         let added = LibraryBook(
@@ -70,6 +76,20 @@ public actor MockBackend: CatalogService, LibraryService, LocateService, RenderS
         )
         library[bookID] = moved
         return moved
+    }
+
+    // MARK: ImportService
+
+    /// Takes any file without reading it, and names the book after it. Slower than the other calls,
+    /// as uploading and parsing a book will be.
+    public func importBook(from file: URL) async throws -> BookID {
+        try await answer(.importBook, after: configuration.latency * 4)
+        let name = file.lastPathComponent
+        let title = file.deletingPathExtension().lastPathComponent
+        let id = BookID("bk_mock_import_\(imports.count + 1)")
+        let book = imports[name] ?? BookSummary(id: id, title: title, authors: [], pageEdition: nil)
+        imports[name] = book
+        return try addToLibrary(book.id).id
     }
 
     // MARK: LocateService
@@ -134,10 +154,11 @@ public actor MockBackend: CatalogService, LibraryService, LocateService, RenderS
 
     // MARK: Helpers
 
-    /// Waits the configured latency, then fails if this operation is set to.
-    private func answer(_ operation: MockConfiguration.Operation) async throws {
-        if configuration.latency > .zero {
-            try await Task.sleep(for: configuration.latency)
+    /// Waits the configured latency, or `delay`, then fails if this operation is set to.
+    private func answer(_ operation: MockConfiguration.Operation, after delay: Duration? = nil) async throws {
+        let delay = delay ?? configuration.latency
+        if delay > .zero {
+            try await Task.sleep(for: delay)
         }
         try Task.checkCancellation()
         if let failure = configuration.failure, failure.operation == operation {
@@ -146,7 +167,8 @@ public actor MockBackend: CatalogService, LibraryService, LocateService, RenderS
     }
 
     private func book(_ id: BookID) throws -> BookSummary {
-        guard let book = MockCatalog.books.first(where: { $0.id == id }) else { throw ServiceError.notFound }
+        guard let book = (MockCatalog.books + imports.values).first(where: { $0.id == id })
+        else { throw ServiceError.notFound }
         return book
     }
 
