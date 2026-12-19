@@ -105,6 +105,7 @@ public struct CaptureFlowView: View {
                     Button(page.name) { Task { await inject(page.imageURL) } }
                 }
             }
+            .accessibilityIdentifier("inject-test-page")
         }
     }
 #endif

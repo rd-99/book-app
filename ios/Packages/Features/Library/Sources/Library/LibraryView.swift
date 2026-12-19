@@ -102,6 +102,7 @@ struct LibraryRow: View {
         NavigationLink(value: Route.bookHome(book.id)) {
             BookRow(title: book.book.title, authors: book.book.authors, progress: book.progressLabel)
         }
+        .accessibilityIdentifier("book-\(book.id.rawValue)")
     }
 }
 

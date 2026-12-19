@@ -24,6 +24,7 @@ struct BookHomePage: View {
         // An inset, so the page scrolls clear of the button at every text size.
         .safeAreaInset(edge: .bottom) {
             PrimaryActionButton.capture(action: capture)
+                .accessibilityIdentifier("capture-page")
                 .unredacted()
                 .padding(.bottom, Spacing.small)
         }
