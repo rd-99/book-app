@@ -1,13 +1,16 @@
+import BookHome
 import Core
 import SwiftUI
 
 /// The screen a `Route` leads to. The only place that knows every feature.
 struct RouteDestination: View {
     let route: Route
+    /// Pushes another screen from this one.
+    let open: (Route) -> Void
 
     var body: some View {
         switch route {
-        case .bookHome: PlaceholderScreen(title: "Book", systemImage: "book")
+        case .bookHome(let bookID): BookHomeView(bookID: bookID) { open(.capture(bookID)) }
         case .capture: PlaceholderScreen(title: "Capture", systemImage: "camera.viewfinder")
         case .moment: PlaceholderScreen(title: "Moment", systemImage: "photo")
         case .moments: PlaceholderScreen(title: "Moments", systemImage: "photo.stack")
