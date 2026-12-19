@@ -9,6 +9,9 @@ import SwiftUI
 @Observable final class CaptureFlowModel {
     let bookID: BookID
     let camera = PageCamera()
+    /// Whether the screen is showing: not under another one, where the camera is paused.
+    var isOnScreen = true
+    private var bookTitle: String?
     /// Nil until the reader has been asked.
     private(set) var cameraAccess: CameraAccess?
     private(set) var phase: Phase
@@ -46,6 +49,12 @@ import SwiftUI
         self.phase = phase
     }
 
+    /// The title is only used in a message, so a failure here isn't shown.
+    func loadTitle(from catalog: any CatalogService) async {
+        guard bookTitle == nil else { return }
+        bookTitle = try? await catalog.details(of: bookID).summary.title
+    }
+
     func requestCamera(from service: any CameraService) async {
         cameraAccess = await service.requestAccess()
     }
@@ -56,7 +65,7 @@ import SwiftUI
     static let steadyTime = Duration.milliseconds(500)
 
     var isScanning: Bool {
-        guard sheet == nil, !isPickingScreenshot else { return false }
+        guard isOnScreen, sheet == nil, !isPickingScreenshot else { return false }
         return switch phase {
         case .scanning, .textDetected: true
         case .captured, .failed: false
@@ -140,7 +149,7 @@ import SwiftUI
             let result = try await locate.locate(page.text.query, in: bookID)
             try Task.checkCancellation()
             unsent = nil
-            sheet = .confirm(Located(result: result))
+            showPlace(result)
         } catch is CancellationError {
             return  // Whoever cancelled it has moved on.
         } catch {
@@ -200,9 +209,11 @@ import SwiftUI
         sheet = .typeInstead(TypeInsteadModel(bookID: bookID))
     }
 
-    /// Shows what a typed page, chapter or phrase led to, in place of the form.
+    // MARK: Confirming
+
+    /// Shows what a lookup found, in place of the form if it was typed.
     func showPlace(_ result: LocateResult) {
-        sheet = .confirm(Located(result: result))
+        sheet = .confirm(ConfirmModel(result, in: bookID, titled: bookTitle))
     }
 
     // MARK: Test pages
@@ -222,20 +233,14 @@ import SwiftUI
 /// What's shown over the scanner.
 enum CaptureSheet: Identifiable {
     case typeInstead(TypeInsteadModel)
-    case confirm(Located)
+    case confirm(ConfirmModel)
 
     var id: UUID {
         switch self {
         case .typeInstead(let model): model.id
-        case .confirm(let located): located.id
+        case .confirm(let model): model.id
         }
     }
-}
-
-/// The answer to one lookup.
-struct Located: Identifiable {
-    let id = UUID()
-    let result: LocateResult
 }
 
 /// Why a page couldn't be read or looked up, for the reader.

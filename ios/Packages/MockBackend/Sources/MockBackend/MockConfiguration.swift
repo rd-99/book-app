@@ -1,4 +1,5 @@
 import Core
+import Fixtures
 
 /// How the mock behaves: how slow it is, what the reader starts with, and what goes wrong.
 public struct MockConfiguration: Sendable {
@@ -43,6 +44,7 @@ public struct MockConfiguration: Sendable {
     /// - `-mockFirstRun`: an empty library.
     /// - `-mockOffline books`: that call always fails as if offline. Any `Operation`'s name works.
     /// - `-mockImportRefused encrypted`: every import is refused. Any `ImportRefusal`'s name works.
+    /// - `-mockLocate exact`, `choices` or `notFound`: what every locate finds.
     public init(launchArguments: [String]) {
         self.init()
         if launchArguments.contains("-mockInstant") {
@@ -60,6 +62,12 @@ public struct MockConfiguration: Sendable {
         }
         if let reason = Self.value(after: "-mockImportRefused", in: launchArguments).flatMap(ImportRefusal.init) {
             failure = Failure(.importBook, .importRefused(reason))
+        }
+        switch Self.value(after: "-mockLocate", in: launchArguments) {
+        case "exact": locateResult = Fixtures.locatedExactly
+        case "choices": locateResult = Fixtures.locatedChoices
+        case "notFound": locateResult = .notFound
+        default: break
         }
     }
 

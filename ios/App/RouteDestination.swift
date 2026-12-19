@@ -12,8 +12,8 @@ struct RouteDestination: View {
     var body: some View {
         switch route {
         case .bookHome(let bookID): BookHomeView(bookID: bookID) { open(.capture(bookID)) }
-        case .capture(let bookID): CaptureFlowView(bookID: bookID)
-        case .moment: PlaceholderScreen(title: "Moment", systemImage: "photo")
+        case .capture(let bookID): CaptureFlowView(bookID: bookID) { open(.newMoment(bookID, seq: $0.seq)) }
+        case .newMoment, .moment: PlaceholderScreen(title: "Moment", systemImage: "photo")
         case .moments: PlaceholderScreen(title: "Moments", systemImage: "photo.stack")
         case .bookSettings: PlaceholderScreen(title: "Book Settings", systemImage: "slider.horizontal.3")
         case .settings: PlaceholderScreen(title: "Settings", systemImage: "gearshape")
