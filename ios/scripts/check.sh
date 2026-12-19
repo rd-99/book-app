@@ -3,7 +3,7 @@
 #
 #   ./scripts/check.sh          lint, generate the project, then a clean build and every test
 #                               on the iPhone 17 Simulator; warnings in our code fail too
-#   ./scripts/check.sh --fast   lint and package tests on the Mac only (no Simulator)
+#   ./scripts/check.sh --fast   lint, then build and test the packages on the Mac (no Simulator)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -25,26 +25,36 @@ lint() {
         | xargs -0 swift format lint --strict || fail "lint (fix with: swift format --in-place <file>)"
 }
 
-# The scheme only tests the packages project.yml lists, so a forgotten one would go untested.
-check_every_package_is_in_the_scheme() {
-    local manifest name
+# Tests are optional for a package (CLAUDE.md "Tests").
+has_tests() { [[ -d "$1/Tests" ]]; }
+
+# Xcode only builds and tests the packages project.yml lists, so a forgotten one would go unchecked.
+check_every_package_is_in_the_project() {
+    local manifest package name
     while IFS= read -r manifest; do
-        name="$(basename "$(dirname "$manifest")")"
+        package="$(dirname "$manifest")"
+        name="$(basename "$package")"
+        grep -qE "^ *- package: $name *(#.*)?$" project.yml \
+            || fail "$name isn't in project.yml (add \"- package: $name\" to the BookApp target's dependencies)"
+        has_tests "$package" || continue
         grep -qF "package: $name/${name}Tests" project.yml \
             || fail "$name's tests aren't in project.yml (add \"- package: $name/${name}Tests\" to the scheme)"
     done < <(manifests)
 }
 
-# Only packages that declare a macOS platform can be tested without a Simulator.
-test_packages_on_mac() {
+# Only packages that declare a macOS platform can be checked without a Simulator.
+check_packages_on_mac() {
     local manifest package
     while IFS= read -r manifest; do
         package="$(dirname "$manifest")"
-        if grep -q '\.macOS(' "$manifest"; then
+        if ! grep -q '\.macOS(' "$manifest"; then
+            step "Skip $package (iOS only; the full check covers it)"
+        elif has_tests "$package"; then
             step "Test $package on the Mac"
             swift test --package-path "$package" </dev/null || fail "tests in $package"
         else
-            step "Skip $package (iOS only; the full check tests it)"
+            step "Build $package on the Mac (it has no tests)"
+            swift build --package-path "$package" </dev/null || fail "build of $package"
         fi
     done < <(manifests)
 }
@@ -74,8 +84,8 @@ build_and_test_on_simulator() {
 }
 
 case "${1:-}" in
-    "") lint; check_every_package_is_in_the_scheme; build_and_test_on_simulator ;;
-    --fast) lint; check_every_package_is_in_the_scheme; test_packages_on_mac ;;
+    "") lint; check_every_package_is_in_the_project; build_and_test_on_simulator ;;
+    --fast) lint; check_every_package_is_in_the_project; check_packages_on_mac ;;
     *) echo "usage: $0 [--fast]" >&2; exit 2 ;;
 esac
 
