@@ -12,7 +12,9 @@ struct RootView: View {
     var body: some View {
         NavigationStack(path: $path) {
             LibraryView()
-                .navigationDestination(for: Route.self) { RouteDestination(route: $0) }
+                .navigationDestination(for: Route.self) { route in
+                    RouteDestination(route: route) { path.append($0) }
+                }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         NavigationLink(value: Route.settings) {

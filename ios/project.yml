@@ -40,6 +40,8 @@ packages:
     path: Packages/DesignSystem
   Library:
     path: Packages/Features/Library
+  BookHome:
+    path: Packages/Features/BookHome
 
 targets:
   BookApp:
@@ -53,6 +55,7 @@ targets:
       - package: MockBackend
       - package: DesignSystem
       - package: Library
+      - package: BookHome
     settings:
       base:
         PRODUCT_NAME: BookApp
