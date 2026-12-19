@@ -28,6 +28,12 @@ public enum MockCatalog {
             )
     }
 
+    /// Every book with page numbers has 400 pages, after front matter numbered i, ii, iii and so on.
+    static func hasPage(_ page: String) -> Bool {
+        if let number = Int(page) { return (1...400).contains(number) }
+        return page.lowercased().wholeMatch(of: /x{0,3}(ix|iv|v?i{0,3})/) != nil && !page.isEmpty
+    }
+
     /// The places the locate fixtures name, so progress set to one of them gets its label.
     static let places: [Int: Place] = {
         let results = [Fixtures.locatedExactly, Fixtures.locatedChoices, Fixtures.locatedByChapter]

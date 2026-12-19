@@ -2,6 +2,8 @@ import Capture
 import Core
 import Foundation
 import Observation
+import PhotosUI
+import SwiftUI
 
 /// The Capture screen's state: what the scanner sees, the page being looked up, and what it found.
 @Observable final class CaptureFlowModel {
@@ -16,6 +18,10 @@ import Observation
     /// Goes up with each page captured, for the haptic.
     private(set) var pagesCaptured = 0
     var sheet: CaptureSheet?
+    /// Whether the screenshot picker is up. The scanner is paused behind it.
+    var isPickingScreenshot = false {
+        didSet { if !isPickingScreenshot, isScanning { lookAgain() } }
+    }
 
     /// What the scanner saw when the page last moved. The view runs `captureWhenSteady()` in a task
     /// with this id, so moving the page starts the wait again.
@@ -50,7 +56,7 @@ import Observation
     static let steadyTime = Duration.milliseconds(500)
 
     var isScanning: Bool {
-        guard sheet == nil else { return false }
+        guard sheet == nil, !isPickingScreenshot else { return false }
         return switch phase {
         case .scanning, .textDetected: true
         case .captured, .failed: false
@@ -102,6 +108,7 @@ import Observation
     struct Submission: Identifiable {
         enum Source {
             case camera
+            case screenshot(PhotosPickerItem)
             /// Already read, so only the lookup is left.
             case read(PageText, PageImage)
         }
@@ -110,9 +117,14 @@ import Observation
         let source: Source
     }
 
+    /// Reads a screenshot from a reading app, the same way as a photo.
+    func use(_ screenshot: PhotosPickerItem) {
+        submit(.screenshot(screenshot))
+    }
+
     private func submit(_ source: Submission.Source) {
         switch source {
-        case .camera: phase = .captured(nil)
+        case .camera, .screenshot: phase = .captured(nil)
         case .read(_, let image): phase = .captured(image)
         }
         unsent = nil
@@ -146,10 +158,22 @@ import Observation
         case .camera:
             let image = try await camera.takePhoto()
             try Task.checkCancellation()
-            phase = .captured(image)
             pagesCaptured += 1
-            return (try await capture.readPage(in: image), image)
+            return try await read(image, with: capture)
+        case .screenshot(let item):
+            let file = try? await item.loadTransferable(type: Data.self)
+            try Task.checkCancellation()
+            guard let file else { throw CaptureError.notAnImage }
+            return try await read(PageImage.decode(file), with: capture)
         }
+    }
+
+    private func read(
+        _ image: PageImage, with capture: any CaptureService
+    ) async throws -> (text: PageText, image: PageImage) {
+        try Task.checkCancellation()
+        phase = .captured(image)
+        return (try await capture.readPage(in: image), image)
     }
 
     /// After a failure: sends a page that was read once more, or goes back to the scanner.
@@ -161,8 +185,24 @@ import Observation
     func scanAgain() {
         submission = nil
         unsent = nil
+        lookAgain()
+    }
+
+    private func lookAgain() {
         pageInView = nil
         phase = .scanning
+    }
+
+    // MARK: Typing instead
+
+    func typeInstead() {
+        submission = nil
+        sheet = .typeInstead(TypeInsteadModel(bookID: bookID))
+    }
+
+    /// Shows what a typed page, chapter or phrase led to, in place of the form.
+    func showPlace(_ result: LocateResult) {
+        sheet = .confirm(Located(result: result))
     }
 
     // MARK: Test pages
@@ -181,10 +221,12 @@ import Observation
 
 /// What's shown over the scanner.
 enum CaptureSheet: Identifiable {
+    case typeInstead(TypeInsteadModel)
     case confirm(Located)
 
     var id: UUID {
         switch self {
+        case .typeInstead(let model): model.id
         case .confirm(let located): located.id
         }
     }
