@@ -1,4 +1,5 @@
 import BookHome
+import CaptureFlow
 import Core
 import SwiftUI
 
@@ -11,7 +12,7 @@ struct RouteDestination: View {
     var body: some View {
         switch route {
         case .bookHome(let bookID): BookHomeView(bookID: bookID) { open(.capture(bookID)) }
-        case .capture: PlaceholderScreen(title: "Capture", systemImage: "camera.viewfinder")
+        case .capture(let bookID): CaptureFlowView(bookID: bookID)
         case .moment: PlaceholderScreen(title: "Moment", systemImage: "photo")
         case .moments: PlaceholderScreen(title: "Moments", systemImage: "photo.stack")
         case .bookSettings: PlaceholderScreen(title: "Book Settings", systemImage: "slider.horizontal.3")
