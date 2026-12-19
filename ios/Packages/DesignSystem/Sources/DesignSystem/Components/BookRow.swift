@@ -1,19 +1,19 @@
 import SwiftUI
 
-/// One book in a list: its cover, title, authors and where the reader is. VoiceOver reads it as
-/// one element.
+/// One book in a list: its cover, title, authors and, for the reader's own books, where they are.
+/// VoiceOver reads it as one element.
 public struct BookRow: View {
     let title: String
     let authors: String
-    let progress: String
+    let progress: String?
     let accessibilityText: String
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .headline) private var coverWidth: CGFloat = 44
 
     /// - Parameter progress: Where the reader is, as the server wrote it, e.g. "12. The
-    ///   Masquerade · p. 214" or "Not started".
-    public init(title: String, authors: [String], progress: String) {
+    ///   Masquerade · p. 214" or "Not started". Nil for a book that isn't in the library.
+    public init(title: String, authors: [String], progress: String?) {
         self.title = title
         self.authors = authors.formatted(.list(type: .and))
         self.progress = progress
@@ -30,7 +30,9 @@ public struct BookRow: View {
                 if !authors.isEmpty {
                     Text(authors).font(.subheadline).foregroundStyle(.secondary)
                 }
-                Text(progress).font(.bookPosition).foregroundStyle(.secondary)
+                if let progress {
+                    Text(progress).font(.bookPosition).foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -41,8 +43,9 @@ public struct BookRow: View {
 
     static let largestCoverWidth: CGFloat = 88
 
-    static func accessibilityText(title: String, authors: String, progress: String) -> String {
-        authors.isEmpty ? "\(title). \(progress)" : "\(title), by \(authors). \(progress)"
+    static func accessibilityText(title: String, authors: String, progress: String?) -> String {
+        let book = authors.isEmpty ? title : "\(title), by \(authors)"
+        return if let progress { "\(book). \(progress)" } else { book }
     }
 }
 

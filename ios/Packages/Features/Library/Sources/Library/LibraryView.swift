@@ -3,19 +3,28 @@ import DesignSystem
 import MockBackend
 import SwiftUI
 
-/// The reader's books and where they are in each. Put it in a `NavigationStack` that has a
+/// The reader's books and where they are in each, and a search of the shelf to add more. Put it in a `NavigationStack` that has a
 /// destination for `Route`.
 public struct LibraryView: View {
+    @Environment(\.catalogService) private var catalogService
     @Environment(\.libraryService) private var libraryService
-    @State private var model = LibraryModel()
+    @State private var model: LibraryModel
 
-    public init() {}
+    public init() { self.init(model: LibraryModel()) }
+
+    /// Starts from a model that's already doing something, for previews.
+    init(model: LibraryModel) {
+        _model = State(initialValue: model)
+    }
 
     public var body: some View {
         content
             .navigationTitle("Library")
             .task { await model.load(from: libraryService) }
-            .refreshable { await model.refresh(from: libraryService) }
+            .searchable(text: $model.searchText, prompt: "Title or author")
+            .autocorrectionDisabled()  // it would change authors' names
+            .task(id: model.searchRequest) { await model.search(in: catalogService) }
+            .sensoryFeedback(.success, trigger: model.booksAdded)
             .alert(
                 model.alert?.title ?? "",
                 isPresented: $model.alert.isPresented,
@@ -27,9 +36,20 @@ public struct LibraryView: View {
     }
 
     @ViewBuilder private var content: some View {
+        if model.isSearching {
+            SearchResultsView(model: model) { book in
+                Task { await model.add(book, to: libraryService) }
+            }
+        } else {
+            myBooks
+                .refreshable { await model.refresh(from: libraryService) }
+        }
+    }
+
+    @ViewBuilder private var myBooks: some View {
         switch model.books {
         case .idle, .loading:
-            LibraryLoadingList()
+            BookLoadingList(label: "Loading your library")
         case .loaded(let books) where books.isEmpty:
             EmptyLibraryView()
         case .loaded(let books):
@@ -61,13 +81,16 @@ struct EmptyLibraryView: View {
         ContentUnavailableView(
             "No Books Yet",
             systemImage: "books.vertical",
-            description: Text("The books you're reading will show up here.")
+            description: Text("Search for a book you're reading by its title or author.")
         )
     }
 }
 
 /// Grey rows in the shape of books, while the real ones load.
-struct LibraryLoadingList: View {
+struct BookLoadingList: View {
+    /// What VoiceOver says in place of the rows.
+    let label: String
+
     private static let titles = ["Pride and Prejudice", "Dracula", "The Time Machine", "Frankenstein"]
 
     var body: some View {
@@ -78,6 +101,6 @@ struct LibraryLoadingList: View {
         .redacted(reason: .placeholder)
         .scrollDisabled(true)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading your library")
+        .accessibilityLabel(label)
     }
 }
