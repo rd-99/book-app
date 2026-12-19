@@ -97,8 +97,13 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     public func locate(_ query: LocateQuery, in bookID: BookID) async throws -> LocateResult {
         try await answer(.locate)
         let book = try book(bookID)
-        if case .page = query, !book.hasPageNumbers {
-            throw ServiceError.invalidInput(field: .page, message: "This book has no page numbers.")
+        if case .page(let page) = query {
+            guard book.hasPageNumbers else {
+                throw ServiceError.invalidInput(field: .page, message: "This book has no page numbers.")
+            }
+            guard MockCatalog.hasPage(page) else {
+                throw ServiceError.invalidInput(field: .page, message: "That isn't a page in this book.")
+            }
         }
         if let result = configuration.locateResult { return result }
         if case .chapter = query { return Fixtures.locatedByChapter }

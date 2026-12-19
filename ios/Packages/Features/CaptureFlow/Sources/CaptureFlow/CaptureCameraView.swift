@@ -30,7 +30,7 @@ struct CaptureCameraView: View {
             ShutterButton(action: model.capture)
                 .disabled(!model.isScanning)
         }
-        .padding(Spacing.large)
+        .padding([.horizontal, .top], Spacing.large)
         .animation(.standard, value: model.submission?.id)
     }
 }

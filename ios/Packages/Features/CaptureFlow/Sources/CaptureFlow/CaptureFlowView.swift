@@ -3,15 +3,18 @@ import Core
 import DesignSystem
 import Fixtures
 import MockBackend
+import PhotosUI
 import SwiftUI
 
 /// The Capture screen: a live scanner that takes the page by itself once it's still, then shows
 /// where in the book it is for the reader to confirm.
 public struct CaptureFlowView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.cameraService) private var cameraService
     @Environment(\.captureService) private var captureService
     @Environment(\.locateService) private var locateService
     @State private var model: CaptureFlowModel
+    @State private var screenshot: PhotosPickerItem?
 
     public init(bookID: BookID) { self.init(model: CaptureFlowModel(bookID: bookID)) }
 
@@ -22,6 +25,13 @@ public struct CaptureFlowView: View {
 
     public var body: some View {
         content
+            .safeAreaInset(edge: .bottom) {
+                OtherWaysIn(
+                    useScreenshot: { model.isPickingScreenshot = true }, typeInstead: model.typeInstead
+                )
+                .disabled(model.submission != nil)
+                .environment(\.colorScheme, showsCamera ? .dark : colorScheme)
+            }
             .navigationTitle("Capture")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(showsCamera ? .dark : nil, for: .navigationBar)
@@ -34,8 +44,15 @@ public struct CaptureFlowView: View {
             .task(id: model.pageInView) { await model.captureWhenSteady() }
             .task(id: model.submission?.id) { await model.run(reading: captureService, locating: locateService) }
             .sensoryFeedback(.success, trigger: model.pagesCaptured)
+            .photosPicker(isPresented: $model.isPickingScreenshot, selection: $screenshot, matching: .screenshots)
+            .onChange(of: screenshot) { _, picked in
+                guard let picked else { return }
+                screenshot = nil  // So the same one can be picked again.
+                model.use(picked)
+            }
             .sheet(item: $model.sheet, onDismiss: model.scanAgain) { sheet in
                 switch sheet {
+                case .typeInstead(let typing): TypeInsteadView(model: typing, showPlace: model.showPlace)
                 case .confirm: ConfirmPlaceholder()
                 }
             }

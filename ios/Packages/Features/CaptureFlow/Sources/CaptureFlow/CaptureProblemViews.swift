@@ -7,13 +7,15 @@ struct CaptureFailedView: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label(failure.title, systemImage: failure.systemImage)
-        } description: {
-            Text(failure.message)
-        } actions: {
-            Button("Try Again", action: tryAgain)
-                .buttonStyle(.borderedProminent)
+        CenteredScroll {
+            ContentUnavailableView {
+                Label(failure.title, systemImage: failure.systemImage)
+            } description: {
+                Text(failure.message)
+            } actions: {
+                Button("Try Again", action: tryAgain)
+                    .buttonStyle(.borderedProminent)
+            }
         }
     }
 }
@@ -23,15 +25,28 @@ struct CameraDeniedView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        ContentUnavailableView {
-            Label("Camera Access Is Off", systemImage: "camera.badge.ellipsis")
-        } description: {
-            Text("Turn it on in Settings to point your phone at a page. Pictures never leave your phone.")
-        } actions: {
-            Button("Open Settings") {
-                if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+        CenteredScroll {
+            ContentUnavailableView {
+                Label("Camera Access Is Off", systemImage: "camera.badge.ellipsis")
+            } description: {
+                Text("Turn it on in Settings to point your phone at a page. Pictures never leave your phone.")
+            } actions: {
+                Button("Open Settings") {
+                    if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+                }
+                .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.borderedProminent)
         }
+    }
+}
+
+/// Centered, and scrolls when large text makes it taller than the screen.
+private struct CenteredScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView { content }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
     }
 }
