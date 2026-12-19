@@ -20,6 +20,8 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     private var polls: [RenderID: Int] = [:]
     private var startTimes: [RenderID: ContinuousClock.Instant] = [:]
     private var nextRenderNumber = 1
+    /// In the order they were first asked for.
+    private var styles: [StyleID] = []
 
     public init(configuration: MockConfiguration = MockConfiguration(), now: @escaping @Sendable () -> Date = Date.init)
     {
@@ -175,9 +177,15 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
 
     private func outcome(of render: Render) -> RenderStatus {
         switch configuration.renderOutcome {
-        case .done: .done(imageURL: Fixtures.sceneURLs[render.variant % Fixtures.sceneURLs.count])
+        case .done: .done(imageURL: Fixtures.sceneURLs[picture(for: render) % Fixtures.sceneURLs.count])
         case .failed: .failed
         }
+    }
+
+    /// The next picture for each variant, and starting one later for each style, so that both
+    /// visibly change the image.
+    private func picture(for render: Render) -> Int {
+        render.variant + (styles.firstIndex(of: render.styleID) ?? 0)
     }
 
     public func regenerate(_ id: RenderID) async throws -> Render {
@@ -220,6 +228,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
             id: id, bookID: bookID, seq: seq, styleID: styleID, tweak: tweak, variant: variant, status: .queued)
         renders[id] = render
         startTimes[id] = .now
+        if !styles.contains(styleID) { styles.append(styleID) }
         return render
     }
 
