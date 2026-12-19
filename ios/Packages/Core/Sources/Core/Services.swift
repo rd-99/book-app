@@ -1,3 +1,5 @@
+import Foundation
+
 // What the app asks of its backend. Each protocol has a live and a mock implementation.
 // Every method throws a `ServiceError`, or `CancellationError` when its task is cancelled.
 
@@ -14,6 +16,13 @@ public protocol LibraryService: Sendable {
     func add(_ bookID: BookID) async throws -> LibraryBook
     /// Sets the last paragraph read, forward or back; 0 for not started.
     func setProgress(of bookID: BookID, to seq: Int) async throws -> LibraryBook
+}
+
+public protocol ImportService: Sendable {
+    /// Uploads the reader's own EPUB in one request and returns once the server has read it. The
+    /// book is in their library from then on. The same file again gives the same book. A file the
+    /// server won't take throws `ServiceError.importRefused`.
+    func importBook(from file: URL) async throws -> BookID
 }
 
 public protocol LocateService: Sendable {

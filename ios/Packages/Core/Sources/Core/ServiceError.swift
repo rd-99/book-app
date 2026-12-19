@@ -6,6 +6,8 @@ public enum ServiceError: Error, Hashable, Sendable {
     case notFound
     /// The server refused something the reader entered. `message` is shown next to that field.
     case invalidInput(field: InputField, message: String)
+    /// The server wouldn't take the reader's EPUB.
+    case importRefused(ImportRefusal)
     /// The server failed or couldn't be reached.
     case server
     /// Anything else, such as a reply the app can't read.
@@ -23,6 +25,7 @@ extension ServiceError: LocalizedError {
         case .offline: "You're offline. Connect to the internet and try again."
         case .notFound: "We couldn't find that. It may have been removed."
         case .invalidInput(_, let message): message
+        case .importRefused(let reason): reason.message
         case .server: "Something went wrong on our side. Try again in a moment."
         case .unexpected: "Something went wrong. Try again."
         }

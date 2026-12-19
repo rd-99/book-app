@@ -42,6 +42,7 @@ public struct MockConfiguration: Sendable {
     /// - `-mockSlow`: every call takes 30 seconds, to look at loading states.
     /// - `-mockFirstRun`: an empty library.
     /// - `-mockOffline books`: that call always fails as if offline. Any `Operation`'s name works.
+    /// - `-mockImportRefused encrypted`: every import is refused. Any `ImportRefusal`'s name works.
     public init(launchArguments: [String]) {
         self.init()
         if launchArguments.contains("-mockInstant") {
@@ -56,6 +57,9 @@ public struct MockConfiguration: Sendable {
         }
         if let operation = Self.value(after: "-mockOffline", in: launchArguments).flatMap(Operation.init) {
             failure = Failure(operation, .offline)
+        }
+        if let reason = Self.value(after: "-mockImportRefused", in: launchArguments).flatMap(ImportRefusal.init) {
+            failure = Failure(.importBook, .importRefused(reason))
         }
     }
 
@@ -80,6 +84,6 @@ public struct MockConfiguration: Sendable {
 
     /// Every call the mock answers, one case per service method.
     public enum Operation: String, CaseIterable, Sendable {
-        case search, details, books, add, setProgress, locate, createRender, render, regenerate
+        case search, details, books, add, setProgress, importBook, locate, createRender, render, regenerate
     }
 }

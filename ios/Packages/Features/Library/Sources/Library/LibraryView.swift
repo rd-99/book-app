@@ -2,13 +2,16 @@ import Core
 import DesignSystem
 import MockBackend
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// The reader's books and where they are in each, and a search of the shelf to add more. Put it in a `NavigationStack` that has a
-/// destination for `Route`.
+/// The reader's books and where they are in each, with a search of the shelf and an EPUB import to
+/// add more. Put it in a `NavigationStack` that has a destination for `Route`.
 public struct LibraryView: View {
     @Environment(\.catalogService) private var catalogService
+    @Environment(\.importService) private var importService
     @Environment(\.libraryService) private var libraryService
     @State private var model: LibraryModel
+    @State private var isChoosingFile = false
 
     public init() { self.init(model: LibraryModel()) }
 
@@ -24,6 +27,25 @@ public struct LibraryView: View {
             .searchable(text: $model.searchText, prompt: "Title or author")
             .autocorrectionDisabled()  // it would change authors' names
             .task(id: model.searchRequest) { await model.search(in: catalogService) }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Import EPUB", systemImage: "square.and.arrow.down") { isChoosingFile = true }
+                        .disabled(model.importingFile != nil)
+                }
+            }
+            .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.epub]) { result in
+                switch result {
+                case .success(let file): model.startImport(of: file, with: importService, into: libraryService)
+                case .failure(let error): model.couldNotOpenFile(error)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let fileName = model.importingFile {
+                    ImportProgressBar(fileName: fileName, cancel: model.cancelImport)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.standard, value: model.importingFile)
             .sensoryFeedback(.success, trigger: model.booksAdded)
             .alert(
                 model.alert?.title ?? "",
@@ -51,7 +73,8 @@ public struct LibraryView: View {
         case .idle, .loading:
             BookLoadingList(label: "Loading your library")
         case .loaded(let books) where books.isEmpty:
-            EmptyLibraryView()
+            EmptyLibraryView { isChoosingFile = true }
+                .disabled(model.importingFile != nil)
         case .loaded(let books):
             List(books) { LibraryRow(book: $0) }
                 .listStyle(.plain)
@@ -77,12 +100,17 @@ struct LibraryRow: View {
 
 /// The Library of a reader with no books yet.
 struct EmptyLibraryView: View {
+    let importFile: () -> Void
+
     var body: some View {
-        ContentUnavailableView(
-            "No Books Yet",
-            systemImage: "books.vertical",
-            description: Text("Search for a book you're reading by its title or author.")
-        )
+        ContentUnavailableView {
+            Label("No Books Yet", systemImage: "books.vertical")
+        } description: {
+            Text("Search for a book you're reading by its title or author, or import your own EPUB.")
+        } actions: {
+            Button("Import EPUB", action: importFile)
+                .buttonStyle(.borderedProminent)
+        }
     }
 }
 
