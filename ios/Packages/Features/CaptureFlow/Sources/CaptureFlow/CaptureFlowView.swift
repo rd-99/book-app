@@ -10,16 +10,23 @@ import SwiftUI
 /// where in the book it is for the reader to confirm.
 public struct CaptureFlowView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.catalogService) private var catalogService
     @Environment(\.cameraService) private var cameraService
     @Environment(\.captureService) private var captureService
     @Environment(\.locateService) private var locateService
     @State private var model: CaptureFlowModel
     @State private var screenshot: PhotosPickerItem?
 
-    public init(bookID: BookID) { self.init(model: CaptureFlowModel(bookID: bookID)) }
+    private let openMoment: (Place) -> Void
+
+    /// - Parameter openMoment: Shows the moment at a place the reader has confirmed.
+    public init(bookID: BookID, openMoment: @escaping (Place) -> Void) {
+        self.init(model: CaptureFlowModel(bookID: bookID), openMoment: openMoment)
+    }
 
     /// Starts from a model that's already doing something, for previews.
-    init(model: CaptureFlowModel) {
+    init(model: CaptureFlowModel, openMoment: @escaping (Place) -> Void = { _ in }) {
+        self.openMoment = openMoment
         _model = State(initialValue: model)
     }
 
@@ -40,7 +47,10 @@ public struct CaptureFlowView: View {
                     ToolbarItem(placement: .primaryAction) { TestPageMenu { page in await model.inject(page) } }
                 #endif
             }
+            .onAppear { model.isOnScreen = true }
+            .onDisappear { model.isOnScreen = false }
             .task { await model.requestCamera(from: cameraService) }
+            .task { await model.loadTitle(from: catalogService) }
             .task(id: model.pageInView) { await model.captureWhenSteady() }
             .task(id: model.submission?.id) { await model.run(reading: captureService, locating: locateService) }
             .sensoryFeedback(.success, trigger: model.pagesCaptured)
@@ -53,7 +63,15 @@ public struct CaptureFlowView: View {
             .sheet(item: $model.sheet, onDismiss: model.scanAgain) { sheet in
                 switch sheet {
                 case .typeInstead(let typing): TypeInsteadView(model: typing, showPlace: model.showPlace)
-                case .confirm: ConfirmPlaceholder()
+                case .confirm(let confirming):
+                    ConfirmView(model: confirming) { place in
+                        model.sheet = nil
+                        openMoment(place)
+                    } scanAgain: {
+                        model.sheet = nil
+                    } typeInstead: {
+                        model.typeInstead()
+                    }
                 }
             }
     }
@@ -88,12 +106,3 @@ public struct CaptureFlowView: View {
         }
     }
 #endif
-
-/// Stands in for the Confirm sheet until it's built.
-private struct ConfirmPlaceholder: View {
-    var body: some View {
-        ContentUnavailableView(
-            "Page Found", systemImage: "text.page.badge.magnifyingglass",
-            description: Text("The Confirm sheet isn't built yet."))
-    }
-}
