@@ -2,9 +2,29 @@ import Core
 import MockBackend
 import SwiftUI
 
-/// Placeholder root screen until the Library slice replaces it. It loads the library to show
-/// the app is wired to its services.
+/// The app's one navigation stack, opening on the Library. Every pushed screen is a `Route` in
+/// `path`, so a screen is reached the same way from a tap, from code and, later, from a deep link.
 struct RootView: View {
+    /// Kept by the scene, so going to the background and back keeps the reader's place.
+    @State private var path: [Route] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            LibraryPlaceholder()
+                .navigationDestination(for: Route.self) { RouteDestination(route: $0) }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        NavigationLink(value: Route.settings) {
+                            Label("Settings", systemImage: "gearshape")
+                        }
+                    }
+                }
+        }
+    }
+}
+
+/// Stands in for the Library. It loads the library to show the app is wired to its services.
+private struct LibraryPlaceholder: View {
     @Environment(\.libraryService) private var libraryService
     @State private var model = RootModel()
 
@@ -14,6 +34,7 @@ struct RootView: View {
             systemImage: "books.vertical",
             description: Text(model.status)
         )
+        .navigationTitle("Library")
         .task { await model.load(from: libraryService) }
     }
 }
