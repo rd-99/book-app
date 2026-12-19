@@ -6,8 +6,8 @@
 public enum Route: Hashable, Sendable {
     case bookHome(BookID)
     case capture(BookID)
-    /// A new image of the moment at `seq`, the last paragraph the reader has confirmed reading.
-    case newMoment(BookID, seq: Int)
+    /// A new image of a place the reader has confirmed.
+    case newMoment(BookID, Place)
     case moment(RenderID)
     case moments(BookID)
     case bookSettings(BookID)
