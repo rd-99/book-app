@@ -34,6 +34,13 @@ public enum Fixtures {
         Bundle.module.requiredURL($0, "jpg")
     }
 
+    /// Pictures of pages from Dracula, to capture where there's no camera.
+    public static let testPages = [
+        TestPage(name: "Paper page", file: "page-paper"),
+        TestPage(name: "Kindle screenshot", file: "page-kindle"),
+        TestPage(name: "Two-page spread", file: "page-spread"),
+    ]
+
     private static func load<Value>(_ file: FixtureFile, _ read: (Data) throws -> Value) -> Value {
         do {
             return try read(file.json)
