@@ -2,22 +2,21 @@ import Core
 import MockBackend
 import Testing
 
-@testable import BookApp
+@testable import Library
 
 @MainActor
-struct RootViewTests {
-    @Test func showsHowManyBooksTheLibraryHas() async {
-        let model = RootModel()
+struct LibraryModelTests {
+    @Test func showsTheBooksInTheLibrary() async {
+        let model = LibraryModel()
         await model.load(from: MockBackend(configuration: .instant))
-        #expect(model.library.value?.count == 3)
-        #expect(model.status == "Skeleton · 3 books in the library")
+        #expect(model.books.value?.count == 3)
     }
 
     @Test func showsTheReasonWhenTheLibraryFails() async {
-        let model = RootModel()
+        let model = LibraryModel()
         var configuration = MockConfiguration.instant
         configuration.failure = .init(.books, .offline)
         await model.load(from: MockBackend(configuration: configuration))
-        #expect(model.status == ServiceError.offline.localizedDescription)
+        #expect(model.books == .failed(ServiceError.offline.localizedDescription))
     }
 }

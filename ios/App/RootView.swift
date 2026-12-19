@@ -1,4 +1,5 @@
 import Core
+import Library
 import MockBackend
 import SwiftUI
 
@@ -10,7 +11,7 @@ struct RootView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            LibraryPlaceholder()
+            LibraryView()
                 .navigationDestination(for: Route.self) { RouteDestination(route: $0) }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
@@ -19,45 +20,6 @@ struct RootView: View {
                         }
                     }
                 }
-        }
-    }
-}
-
-/// Stands in for the Library. It loads the library to show the app is wired to its services.
-private struct LibraryPlaceholder: View {
-    @Environment(\.libraryService) private var libraryService
-    @State private var model = RootModel()
-
-    var body: some View {
-        ContentUnavailableView(
-            AppInfo.name,
-            systemImage: "books.vertical",
-            description: Text(model.status)
-        )
-        .navigationTitle("Library")
-        .task { await model.load(from: libraryService) }
-    }
-}
-
-@MainActor @Observable final class RootModel {
-    private(set) var library: Loadable<[LibraryBook]> = .idle
-
-    var status: String {
-        switch library {
-        case .idle, .loading: "\(AppInfo.buildStage) · Loading the library…"
-        case .loaded(let books): "\(AppInfo.buildStage) · \(books.count) books in the library"
-        case .failed(let message): message
-        }
-    }
-
-    func load(from service: any LibraryService) async {
-        library = .loading
-        do {
-            library = .loaded(try await service.books())
-        } catch is CancellationError {
-            library = .idle
-        } catch {
-            library = .failed(error.localizedDescription)
         }
     }
 }
@@ -71,9 +33,4 @@ private struct LibraryPlaceholder: View {
     RootView()
         .mockBackend(MockBackend(configuration: MockConfiguration(latency: .zero, library: [])))
         .preferredColorScheme(.dark)
-}
-
-#Preview("Failed") {
-    RootView()
-        .mockBackend(MockBackend(configuration: MockConfiguration(latency: .zero, failure: .init(.books, .offline))))
 }
