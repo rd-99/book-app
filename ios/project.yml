@@ -26,6 +26,9 @@ settings:
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     CODE_SIGN_STYLE: Automatic
+    # The app and its extension must have the same version.
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
 
 # Local Swift packages (PRODUCT.md §11 "Project layout"). Each builds and tests on its own.
 # Later slices add more of Features/* here.
@@ -58,6 +61,8 @@ packages:
     path: Packages/Features/Settings
   StylePicker:
     path: Packages/Features/StylePicker
+  SharedWithWidgets:
+    path: Packages/SharedWithWidgets
 
 targets:
   BookApp:
@@ -65,7 +70,17 @@ targets:
     platform: iOS
     sources:
       - path: App
+    # Only what Xcode can't generate from the settings below. The file itself is generated.
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:                         # deep links, see Core's DeepLink
+          - CFBundleURLName: app.bookapp
+            CFBundleURLSchemes: [bookapp]
     dependencies:
+      - target: Widgets
       - package: Core
       - package: APIClient
       - package: MockBackend
@@ -80,12 +95,11 @@ targets:
       - package: Moments
       - package: Settings
       - package: StylePicker
+      - package: SharedWithWidgets
     settings:
       base:
         PRODUCT_NAME: BookApp
         PRODUCT_BUNDLE_IDENTIFIER: app.bookapp
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Book App
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -96,6 +110,28 @@ targets:
           Point your phone at a page so we can find where you are in the book.
           Pictures never leave your phone, only the text.
         ENABLE_PREVIEWS: YES
+
+  # The Capture Page control.
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Extensions/Widgets
+    info:
+      path: Extensions/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Book App
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - package: Core
+      - package: DesignSystem
+      - package: SharedWithWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.bookapp.widgets
 
   BookAppTests:
     type: bundle.unit-test

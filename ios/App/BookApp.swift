@@ -1,14 +1,18 @@
+import AppIntents
 import Capture
 import Core
 import DesignSystem
 import Foundation
 import ImageLoading
 import MockBackend
+import SharedWithWidgets
 import Store
 import SwiftUI
 
 @main
 struct BookApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
     /// The services every screen uses. The mock in every build until the live services exist
     /// (build slice 8); `-mockInstant` and `-mockFirstRun` change how it behaves.
     private let backend: MockBackend
@@ -34,6 +38,9 @@ struct BookApp: App {
     /// Chosen once, so the first screen is right from the first frame.
     private let launchPath = LastCapture.launchPath(after: .load())
 
+    /// Where the control, Siri and taps outside the app leave the screen to open.
+    private let inbox: LinkInbox
+
     init() {
         let arguments = ProcessInfo.processInfo.arguments
         let isFirstRun = arguments.contains("-mockFirstRun")
@@ -58,7 +65,11 @@ struct BookApp: App {
                 )
             })
         self.backend = backend
+        let inbox = LinkInbox()
+        self.inbox = inbox
+        AppDependencyManager.shared.add(dependency: inbox)
         sender = EditSender(store: store, library: backend, moments: backend)
+        delegate.inbox = inbox
         if let count = MockMoments.count(in: arguments) {
             Task { for moment in MockMoments.make(count) { try? await store.save(moment.render, at: moment.place) } }
         }
@@ -87,7 +98,7 @@ struct BookApp: App {
     }
 
     private var root: some View {
-        RootView(launchPath: launchPath)
+        RootView(launchPath: launchPath, inbox: inbox)
             .modifier(StaysInSync(sender: sender))
             .mockBackend(backend)
             .environment(\.connectivityService, connectivity)
