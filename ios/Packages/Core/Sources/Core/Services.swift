@@ -16,6 +16,8 @@ public protocol LibraryService: Sendable {
     func add(_ bookID: BookID) async throws -> LibraryBook
     /// Sets the last paragraph read, forward or back; 0 for not started.
     func setProgress(of bookID: BookID, to seq: Int) async throws -> LibraryBook
+    /// Sets the style the book's new images are drawn in, or nil for the reader's default.
+    func setStyle(of bookID: BookID, to styleID: StyleID?) async throws -> LibraryBook
 }
 
 public protocol ImportService: Sendable {

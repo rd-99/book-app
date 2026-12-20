@@ -10,6 +10,7 @@ import SwiftData
     public internal(set) var pageEdition: String?
     public internal(set) var furthestSeq: Int
     public internal(set) var progressLabel: String
+    public internal(set) var styleOverride: String?
     public internal(set) var addedAt: Date
     public internal(set) var updatedAt: Date
 
@@ -20,6 +21,7 @@ import SwiftData
         pageEdition = book.book.pageEdition
         furthestSeq = book.furthestSeq
         progressLabel = book.progressLabel
+        styleOverride = book.styleOverride?.rawValue
         addedAt = book.addedAt
         updatedAt = book.updatedAt
     }
@@ -30,15 +32,17 @@ import SwiftData
         pageEdition = book.book.pageEdition
         furthestSeq = book.furthestSeq
         progressLabel = book.progressLabel
+        styleOverride = book.styleOverride?.rawValue
         addedAt = book.addedAt
         updatedAt = book.updatedAt
     }
 
-    var libraryBook: LibraryBook {
+    public var libraryBook: LibraryBook {
         LibraryBook(
             book: BookSummary(id: BookID(id), title: title, authors: authors, pageEdition: pageEdition),
             furthestSeq: furthestSeq,
             progressLabel: progressLabel,
+            styleOverride: styleOverride.map { StyleID($0) },
             addedAt: addedAt,
             updatedAt: updatedAt
         )

@@ -7,13 +7,19 @@ public struct LibraryBook: Identifiable, Hashable, Sendable {
     public let furthestSeq: Int
     /// Where that is, e.g. "12. The Masquerade · p. 214" or "Not started". Written by the server.
     public let progressLabel: String
+    /// The style its new images are drawn in. Nil for the reader's default.
+    public let styleOverride: StyleID?
     public let addedAt: Date
     public let updatedAt: Date
 
-    public init(book: BookSummary, furthestSeq: Int, progressLabel: String, addedAt: Date, updatedAt: Date) {
+    public init(
+        book: BookSummary, furthestSeq: Int, progressLabel: String, styleOverride: StyleID? = nil, addedAt: Date,
+        updatedAt: Date
+    ) {
         self.book = book
         self.furthestSeq = furthestSeq
         self.progressLabel = progressLabel
+        self.styleOverride = styleOverride
         self.addedAt = addedAt
         self.updatedAt = updatedAt
     }

@@ -7,7 +7,6 @@ import SwiftUI
 /// starts out selected, and closing the sheet keeps whichever is.
 public struct StylePickerView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.settingsStore) private var settings
     @State private var selection = ArtStyle.standard.id
 
@@ -20,11 +19,7 @@ public struct StylePickerView: View {
                     Text("Your images will be drawn in this style. You can switch it for any image.")
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                    LazyVGrid(columns: columns, spacing: Spacing.large) {
-                        ForEach(ArtStyle.presets) { style in
-                            StyleCard(style: style, isSelected: style.id == selection) { selection = style.id }
-                        }
-                    }
+                    StyleGrid(selection: selection) { selection = $0 }
                 }
                 .padding(Spacing.large)
             }
@@ -35,16 +30,8 @@ public struct StylePickerView: View {
             .navigationTitle("Pick a Style")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .sensoryFeedback(.selection, trigger: selection)
         // However the sheet closes, so it's only ever offered once.
         .onDisappear { settings.setDefaultStyle(selection) }
-    }
-
-    /// One column at the largest text sizes, or the names would break mid-word.
-    private var columns: [GridItem] {
-        Array(
-            repeating: GridItem(.flexible(), spacing: Spacing.large, alignment: .top),
-            count: typeSize.isAccessibilitySize ? 1 : 2)
     }
 }
 

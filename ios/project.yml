@@ -54,6 +54,8 @@ packages:
     path: Packages/Features/Moment
   Moments:
     path: Packages/Features/Moments
+  Settings:
+    path: Packages/Features/Settings
   StylePicker:
     path: Packages/Features/StylePicker
 
@@ -76,6 +78,7 @@ targets:
       - package: CaptureFlow
       - package: Moment
       - package: Moments
+      - package: Settings
       - package: StylePicker
     settings:
       base:
