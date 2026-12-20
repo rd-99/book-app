@@ -5,6 +5,7 @@ The API commits for real, so each test adds its own book and deletes it afterwar
 """
 
 import asyncio
+import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,16 +13,18 @@ from pathlib import Path
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 import db
 from adapters import build_router
 from adapters.fake.image import SCENE_PATH
+from adapters.push import FakePushSender, PushType
 from adapters.storage import Bucket, LocalStorage
 from app.main import create_app
 from app.routers.renders import RenderOut
 from app.settings import Environment, Settings
-from db import Paragraph, Render
+from db import LOCAL_READER_ID, LiveActivityToken, Paragraph, PushToken, Render, RenderWaiter
+from pipeline.push import RenderPushes
 from tests.render_helpers import OTHER_STYLE_ID, STYLE_ID, add_book, delete_books
 from workers.render_worker import process_one
 
@@ -73,14 +76,15 @@ async def _delete(settings: Settings, book_id: str) -> None:
         await engine.dispose()
 
 
-async def _work(settings: Settings) -> int:
+async def _work(settings: Settings, sender: FakePushSender | None = None) -> int:
     """Run the worker until the queue is empty. Returns how many renders it processed."""
     engine = db.create_engine(settings.database_url.get_secret_value())
     sessions = db.create_session_factory(engine)
     images = LocalStorage(settings.storage_local_root, Bucket.IMAGES)
+    pushes = RenderPushes(sessions, sender) if sender else None
     processed = 0
     try:
-        while await process_one(sessions, build_router(settings), images):
+        while await process_one(sessions, build_router(settings), images, pushes=pushes):
             processed += 1
     finally:
         await engine.dispose()
@@ -241,3 +245,105 @@ def test_responses_never_carry_the_prompt_or_book_text(
 )
 def test_only_stored_render_images_are_served(client: TestClient, path: str) -> None:
     assert client.get(path).status_code == 404
+
+
+# Pushes to the reader's phone (PRODUCT.md §12 "Real-time flow on the server", step 4).
+
+PHONE = "a1" * 32
+LIVE_ACTIVITY = "b2" * 80
+
+
+async def _push_rows(settings: Settings) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    """Phones by token, Live Activities by token, and the renders someone is waiting for."""
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    try:
+        async with db.create_session_factory(engine)() as session:
+            phones = await session.scalars(select(PushToken))
+            activities = await session.scalars(select(LiveActivityToken))
+            waiting = await session.scalars(select(RenderWaiter.render_id))
+            return (
+                {phone.token: phone.user_id for phone in phones},
+                {activity.token: activity.render_id for activity in activities},
+                list(waiting),
+            )
+    finally:
+        await engine.dispose()
+
+
+async def _forget_phones(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(delete(PushToken))
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def phone(client: TestClient, settings: Settings) -> Iterator[str]:
+    """The reader's phone, which has sent its token."""
+    assert client.post("/v1/push-tokens", json={"token": PHONE}).status_code == 204
+    yield PHONE
+    asyncio.run(_forget_phones(settings))
+
+
+def test_tokens_are_stored(
+    client: TestClient, settings: Settings, book_id: str, phone: str
+) -> None:
+    render_id = post(client, book_id).json()["render_id"]
+    body = {"token": LIVE_ACTIVITY, "render_id": render_id}
+    for _ in range(2):  # sending one again changes nothing
+        assert client.post("/v1/push-tokens", json={"token": phone}).status_code == 204
+        assert client.post("/v1/live-activity-tokens", json=body).status_code == 204
+    assert asyncio.run(_push_rows(settings)) == (
+        {phone: LOCAL_READER_ID},
+        {LIVE_ACTIVITY: render_id},
+        [render_id],
+    )
+
+    unknown = client.post("/v1/live-activity-tokens", json=body | {"render_id": "rn_nope"})
+    assert unknown.status_code == 404
+
+
+def test_each_step_updates_the_live_activity_once(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    render_id = post(client, book_id).json()["render_id"]
+    client.post("/v1/live-activity-tokens", json={"token": LIVE_ACTIVITY, "render_id": render_id})
+    sender = FakePushSender()
+    asyncio.run(_work(settings, sender))
+
+    assert {(push.type, push.token) for push in sender.sent} == {
+        (PushType.LIVE_ACTIVITY, LIVE_ACTIVITY)
+    }
+    updates = [push.payload["aps"] for push in sender.sent]
+    assert [(aps["event"], aps["content-state"]) for aps in updates] == [
+        ("update", {"step": "reading"}),
+        ("update", {"step": "drawing"}),
+        ("end", {"step": "ready"}),
+    ]
+    assert asyncio.run(_push_rows(settings)) == ({}, {}, [])
+
+
+def test_the_ready_notification_is_sent_once(
+    client: TestClient, settings: Settings, book_id: str, phone: str
+) -> None:
+    render_id = post(client, book_id).json()["render_id"]
+    sender = FakePushSender()
+    asyncio.run(_work(settings, sender))
+    assert post(client, book_id).status_code == 200  # drawn already: nothing to wait for
+    asyncio.run(_work(settings, sender))
+
+    [push] = sender.sent
+    assert (push.type, push.token, push.collapse_id) == (PushType.ALERT, phone, render_id)
+    assert push.payload == {
+        "aps": {
+            "alert": {
+                "title": "Your image is ready",
+                "body": "A Test Book\nChapter 2 \u00b7 50% in",
+            },
+            "sound": "default",
+        },
+        "link": f"bookapp://moment?book={book_id}&seq=15&render={render_id}",
+    }
+    assert not BOOK_WORD.search(json.dumps(push.payload))

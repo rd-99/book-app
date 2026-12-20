@@ -880,6 +880,10 @@ All under `/v1`, JSON, with bearer-token auth.
 2. **`POST /renders`** checks the `seq` and computes `render_key`. If it's already in the cache, it returns `done` straight away. Otherwise it enqueues a render job.
 3. **A render worker** claims the job (`SKIP LOCKED`) and runs §10's steps: text window → prompt writer → render → store. After each step it writes a step row and calls `NOTIFY render_<id>`.
 4. **The API's SSE handler** `LISTEN`s and forwards each step to the app. If the app has gone to the background, the **push sender** updates the Live Activity, then sends the final notification.
+   - *Built 2026-12-20 (RUT-52), with a fake sender.* The worker pushes each step itself: `reading`, `drawing`, then `ready` or `failed` (`waiting` again after a rate limit). The sender is an adapter (`BOOKAPP_PUSH_SENDER`); `fake` logs each push, and the APNs one comes with the push key.
+   - The server can't tell whether the app is in the background, so it pushes either way. The notification's `apns-collapse-id` is the render's ID, which the app's own notification uses too, so one replaces the other.
+   - `POST /renders` and regenerate record who's waiting. That record and the Live Activity's token are deleted when the render is over, before the last push, so nobody is told twice. A failed render ends the Live Activity and sends no notification.
+   - A push that fails or takes over 3 s is dropped and never fails the render. A token APNs says is gone is deleted.
 
 Skipped for now: speculative jobs, and the VLM check and fix-up follow-up job.
 

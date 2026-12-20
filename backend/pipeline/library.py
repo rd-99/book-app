@@ -122,6 +122,11 @@ def progress_label(chapters: Sequence[Chapter], pages: Sequence[Page], seq: int)
     return position_label(chapter_at(chapters, seq), seq, page_at(pages, seq))
 
 
+async def place_label(session: AsyncSession, book: Book, seq: int) -> str:
+    """Where ``seq`` is, as on the Confirm card."""
+    return progress_label(await _chapters(session, book.id), await _pages(session, book), seq)
+
+
 async def _entry(session: AsyncSession, book: Book, row: UserBook) -> Entry:
     chapters = await _chapters(session, book.id)
     label = progress_label(chapters, await _pages(session, book), row.furthest_seq)

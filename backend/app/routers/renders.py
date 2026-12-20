@@ -11,10 +11,11 @@ from fastapi import APIRouter, Response, status
 from fastapi.exceptions import HTTPException, RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.dependencies import ModelsDep, SessionDep, SettingsDep
+from app.dependencies import ModelsDep, ReaderDep, SessionDep, SettingsDep
 from app.routers.errors import NOT_FOUND
 from app.settings import Settings
 from db import Render, RenderStatus
+from pipeline.push import notify_when_ready
 from pipeline.render import (
     MAX_TWEAK_LENGTH,
     Moment,
@@ -81,9 +82,10 @@ def _respond(render: Render, settings: Settings, response: Response) -> RenderOu
     status_code=status.HTTP_202_ACCEPTED,
     responses={status.HTTP_200_OK: {"model": RenderOut}, **NOT_FOUND},
 )
-async def create_render(
+async def create_render(  # noqa: PLR0913, PLR0917 - mostly dependencies
     body: RenderRequest,
     session: SessionDep,
+    reader: ReaderDep,
     models: ModelsDep,
     settings: SettingsDep,
     response: Response,
@@ -105,6 +107,7 @@ async def create_render(
             "input": body.seq,
         }
         raise RequestValidationError([error]) from None
+    await notify_when_ready(session, reader, render.id)
     return _respond(render, settings, response)
 
 
@@ -122,9 +125,10 @@ async def get_render(render_id: str, session: SessionDep, settings: SettingsDep)
     status_code=status.HTTP_202_ACCEPTED,
     responses={status.HTTP_200_OK: {"model": RenderOut}, **NOT_FOUND},
 )
-async def regenerate_render(
+async def regenerate_render(  # noqa: PLR0913, PLR0917 - mostly dependencies
     render_id: str,
     session: SessionDep,
+    reader: ReaderDep,
     models: ModelsDep,
     settings: SettingsDep,
     response: Response,
@@ -135,4 +139,5 @@ async def regenerate_render(
     except (UnknownRenderError, UnknownBookError, UnknownStyleError):
         # The book or style can only vanish if it was removed after this render was made.
         raise HTTPException(status.HTTP_404_NOT_FOUND, "render not found") from None
+    await notify_when_ready(session, reader, render.id)
     return _respond(render, settings, response)

@@ -86,6 +86,20 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/renders/{render_id}/regenerate`.
     /// - Remark: Generated from `#/paths//v1/renders/{render_id}/regenerate/post(regenerateRender)`.
     func regenerateRender(_ input: Operations.RegenerateRender.Input) async throws -> Operations.RegenerateRender.Output
+    /// Save Push Token
+    ///
+    /// Send the reader's notifications to this phone. Sending the same token again is fine.
+    ///
+    /// - Remark: HTTP `POST /v1/push-tokens`.
+    /// - Remark: Generated from `#/paths//v1/push-tokens/post(savePushToken)`.
+    func savePushToken(_ input: Operations.SavePushToken.Input) async throws -> Operations.SavePushToken.Output
+    /// Save Live Activity Token
+    ///
+    /// Update this Live Activity as the render is drawn. Ignored if the render is already over.
+    ///
+    /// - Remark: HTTP `POST /v1/live-activity-tokens`.
+    /// - Remark: Generated from `#/paths//v1/live-activity-tokens/post(saveLiveActivityToken)`.
+    func saveLiveActivityToken(_ input: Operations.SaveLiveActivityToken.Input) async throws -> Operations.SaveLiveActivityToken.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -243,6 +257,36 @@ extension APIProtocol {
         try await regenerateRender(Operations.RegenerateRender.Input(
             path: path,
             headers: headers
+        ))
+    }
+    /// Save Push Token
+    ///
+    /// Send the reader's notifications to this phone. Sending the same token again is fine.
+    ///
+    /// - Remark: HTTP `POST /v1/push-tokens`.
+    /// - Remark: Generated from `#/paths//v1/push-tokens/post(savePushToken)`.
+    internal func savePushToken(
+        headers: Operations.SavePushToken.Input.Headers = .init(),
+        body: Operations.SavePushToken.Input.Body
+    ) async throws -> Operations.SavePushToken.Output {
+        try await savePushToken(Operations.SavePushToken.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Save Live Activity Token
+    ///
+    /// Update this Live Activity as the render is drawn. Ignored if the render is already over.
+    ///
+    /// - Remark: HTTP `POST /v1/live-activity-tokens`.
+    /// - Remark: Generated from `#/paths//v1/live-activity-tokens/post(saveLiveActivityToken)`.
+    internal func saveLiveActivityToken(
+        headers: Operations.SaveLiveActivityToken.Input.Headers = .init(),
+        body: Operations.SaveLiveActivityToken.Input.Body
+    ) async throws -> Operations.SaveLiveActivityToken.Output {
+        try await saveLiveActivityToken(Operations.SaveLiveActivityToken.Input(
+            headers: headers,
+            body: body
         ))
     }
 }
