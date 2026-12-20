@@ -7,12 +7,32 @@ import SharedWithWidgets
 /// Live Activities on the Lock Screen and in the Dynamic Island. Does nothing when the reader has
 /// turned them off: the notification is what's left.
 nonisolated public struct ActivityKitService: LiveActivityService {
-    public init() {}
+    private let tokens: any PushTokenService
+
+    /// - Parameter tokens: Where the server learns how to update each one.
+    public init(tokens: any PushTokenService) {
+        self.tokens = tokens
+    }
 
     public func start(_ subject: RenderSubject) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled, activity(for: subject.renderID) == nil else { return }
         let attributes = RenderActivityAttributes(subject)
-        _ = try? Activity.request(attributes: attributes, content: content(.init(step: .waiting)))
+        let content = content(.init(step: .waiting))
+        // Without the push entitlement iOS may refuse the first, and the app can still update it.
+        guard
+            let activity = (try? Activity.request(attributes: attributes, content: content, pushType: .token))
+                ?? (try? Activity.request(attributes: attributes, content: content))
+        else { return }
+        Task { await sendTokens(of: activity) }
+    }
+
+    /// Sends its token, and any that replaces it, until the Live Activity ends.
+    private func sendTokens(of activity: Activity<RenderActivityAttributes>) async {
+        var sent: Data?
+        for await token in activity.pushTokenUpdates where token != sent {
+            let id = RenderID(activity.attributes.renderID)
+            if (try? await tokens.sendLiveActivityToken(token.hexadecimal, for: id)) != nil { sent = token }
+        }
     }
 
     public func update(_ id: RenderID, to progress: RenderProgress) async {

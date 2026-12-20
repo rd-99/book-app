@@ -2,7 +2,11 @@ import Core
 import SharedWithWidgets
 import UserNotifications
 
-/// The phone's own notifications, sent by the app itself. The server's come with RUT-89.
+/// The phone's own notifications, sent by the app itself while iOS lets it run.
+///
+/// The server sends the same one once iOS has stopped the app. For a tap to work, and for the two
+/// never to show together, its payload has the link under `link`, and its `apns-collapse-id` is the
+/// render's id.
 nonisolated public struct SystemPushService: PushService {
     public init() {}
 

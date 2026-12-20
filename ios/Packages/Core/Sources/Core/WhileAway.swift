@@ -19,6 +19,14 @@ public protocol PushService: Sendable {
     func notifyReady(_ subject: RenderSubject) async
 }
 
+/// Tells the server where to send pushes. Tokens are hexadecimal, as APNs takes them.
+public protocol PushTokenService: Sendable {
+    /// For notifications on this phone.
+    func sendPushToken(_ token: String) async throws
+    /// For the Live Activity of one image.
+    func sendLiveActivityToken(_ token: String, for id: RenderID) async throws
+}
+
 public enum PushPermission: Hashable, Sendable {
     case notAsked, allowed, denied
 }

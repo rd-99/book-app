@@ -46,6 +46,7 @@ struct BookApp: App {
     /// The phone's own even on the mock backend, like the camera.
     private let push = SystemPushService()
     private let notificationTaps: NotificationTaps
+    private let pushTokens: PushTokens
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -78,9 +79,11 @@ struct BookApp: App {
         notificationTaps = NotificationTaps(opening: inbox)
         watcher = RenderWatcher(
             renders: backend, store: store, images: images, settings: settings, push: push,
-            activities: ActivityKitService())
+            activities: ActivityKitService(tokens: backend))
+        pushTokens = PushTokens(service: backend, push: push)
         sender = EditSender(store: store, library: backend, moments: backend)
         delegate.inbox = inbox
+        delegate.pushTokens = pushTokens
         if let count = MockMoments.count(in: arguments) {
             Task { for moment in MockMoments.make(count) { try? await store.save(moment.render, at: moment.place) } }
         }
@@ -106,7 +109,11 @@ struct BookApp: App {
             .environment(\.settingsStore, settings)
             .environment(\.renderWatcher, watcher)
             .environment(\.pushService, push)
-            .task(id: scenePhase) { if scenePhase == .active { await watcher.readerIsBack() } }
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                await watcher.readerIsBack()
+                await pushTokens.refresh()
+            }
             .tint(.brand)
         }
     }
