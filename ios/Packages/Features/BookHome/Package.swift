@@ -12,11 +12,12 @@ let package = Package(
         .package(path: "../../Core"),
         .package(path: "../../DesignSystem"),
         .package(path: "../../MockBackend"),
+        .package(path: "../../Store"),
     ],
     targets: [
         .target(
             name: "BookHome",
-            dependencies: ["Core", "DesignSystem", "MockBackend"],
+            dependencies: ["Core", "DesignSystem", "MockBackend", "Store"],
             swiftSettings: [
                 .defaultIsolation(MainActor.self),
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),

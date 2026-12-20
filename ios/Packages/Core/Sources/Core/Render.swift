@@ -23,6 +23,11 @@ public struct Render: Identifiable, Hashable, Sendable {
         self.variant = variant
         self.status = status
     }
+
+    /// The same image, further along.
+    public func with(_ status: RenderStatus) -> Render {
+        Render(id: id, bookID: bookID, seq: seq, styleID: styleID, tweak: tweak, variant: variant, status: status)
+    }
 }
 
 public enum RenderStatus: Hashable, Sendable {

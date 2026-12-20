@@ -1,0 +1,19 @@
+import Core
+
+/// The phone's copy of what the server has. The server stays the source of truth: the books are
+/// replaced by its answer whenever there is one.
+public protocol LocalStore: Sendable {
+    /// The reader's books when they were last loaded, most recently changed first. Empty if they
+    /// never were.
+    func books() async throws -> [LibraryBook]
+    /// Replaces the books with the server's.
+    func replaceBooks(with books: [LibraryBook]) async throws
+    /// Adds or updates one book.
+    func save(_ book: LibraryBook) async throws
+
+    /// Keeps a finished image as part of the Moment at its place. One that isn't done is ignored.
+    func save(_ render: Render, at place: Place) async throws
+
+    /// Forgets everything.
+    func wipe() async throws
+}

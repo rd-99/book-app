@@ -1,6 +1,7 @@
 import Core
 import DesignSystem
 import MockBackend
+import Store
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,6 +11,7 @@ public struct LibraryView: View {
     @Environment(\.catalogService) private var catalogService
     @Environment(\.importService) private var importService
     @Environment(\.libraryService) private var libraryService
+    @Environment(\.localStore) private var store
     @State private var model: LibraryModel
     @State private var isChoosingFile = false
 
@@ -29,7 +31,7 @@ public struct LibraryView: View {
     public var body: some View {
         content
             .navigationTitle("Library")
-            .task { await model.load(from: libraryService) }
+            .task { await model.load(from: libraryService, cachedIn: store) }
             .searchable(text: $model.searchText, prompt: "Title or author")
             .autocorrectionDisabled()  // it would change authors' names
             .task(id: model.searchRequest) { await model.search(in: catalogService) }
@@ -41,7 +43,8 @@ public struct LibraryView: View {
             }
             .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.epub]) { result in
                 switch result {
-                case .success(let file): model.startImport(of: file, with: importService, into: libraryService)
+                case .success(let file):
+                    model.startImport(of: file, with: importService, into: libraryService, cachedIn: store)
                 case .failure(let error): model.couldNotOpenFile(error)
                 }
             }
@@ -67,11 +70,11 @@ public struct LibraryView: View {
     @ViewBuilder private var content: some View {
         if model.isSearching {
             SearchResultsView(model: model) { book in
-                Task { await model.add(book, to: libraryService) }
+                Task { await model.add(book, to: libraryService, cachedIn: store) }
             }
         } else {
             myBooks
-                .refreshable { await model.refresh(from: libraryService) }
+                .refreshable { await model.refresh(from: libraryService, cachedIn: store) }
         }
     }
 
@@ -88,7 +91,7 @@ public struct LibraryView: View {
                 .animation(.standard, value: books)
         case .failed(let message):
             LoadFailedView("Couldn't Load Your Library", message: message) {
-                Task { await model.load(from: libraryService) }
+                Task { await model.load(from: libraryService, cachedIn: store) }
             }
         }
     }

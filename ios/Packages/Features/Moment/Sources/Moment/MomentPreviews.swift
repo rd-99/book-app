@@ -1,6 +1,7 @@
 import Core
 import Fixtures
 import MockBackend
+import Store
 import SwiftUI
 
 /// The Moment screen on a mock set up for one state.
@@ -14,6 +15,7 @@ private struct MomentPreview: View {
             }
         }
         .mockBackend(MockBackend(configuration: configuration))
+        .store(.inMemory())
     }
 }
 
@@ -23,26 +25,28 @@ private struct TakesPreview: View {
     @State private var model: MomentModel?
 
     private let backend = MockBackend(configuration: .instant)
+    private let store = SwiftDataStore.inMemory()
 
     var body: some View {
         NavigationStack {
             if let model { MomentScreen(model: model) }
         }
         .mockBackend(backend)
+        .store(store)
         .task {
             guard case .exact(let place) = Fixtures.locatedExactly else { return }
             let anime = ArtStyle.presets[1].id
             let model = MomentModel(.new(Fixtures.dracula.id, place), defaultStyle: ArtStyle.standard.id)
-            await model.follow(with: backend)
+            await model.follow(with: backend, keepingIn: store)
             model.switchStyle(to: anime)
-            await model.follow(with: backend)
+            await model.follow(with: backend, keepingIn: store)
             for _ in 0..<2 {
                 model.regenerate()
-                await model.follow(with: backend)
+                await model.follow(with: backend, keepingIn: store)
             }
             if let tweak {
                 model.change(with: tweak)
-                await model.follow(with: backend)
+                await model.follow(with: backend, keepingIn: store)
             }
             self.model = model
         }

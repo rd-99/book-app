@@ -1,5 +1,6 @@
 import Core
 import MockBackend
+import Store
 import SwiftUI
 
 /// Book home on a mock set up for one state.
@@ -14,6 +15,7 @@ private struct BookHomePreview: View {
     var body: some View {
         NavigationStack { BookHomeView(bookID: bookID) {} }
             .mockBackend(MockBackend(configuration: configuration))
+            .store(.inMemory())
     }
 }
 

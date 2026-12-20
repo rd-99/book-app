@@ -3,15 +3,18 @@ import Core
 import DesignSystem
 import Foundation
 import MockBackend
+import Store
 import SwiftUI
 
 @main
 struct BookApp: App {
     /// The services every screen uses. The mock in every build until the live services exist
     /// (build slice 8); `-mockInstant` and `-mockFirstRun` change how it behaves.
-    private let backend = MockBackend(
-        configuration: MockConfiguration(launchArguments: ProcessInfo.processInfo.arguments)
-    )
+    private let backend: MockBackend
+
+    /// What the reader has seen before. A first run has none, however often it's repeated, and
+    /// `-emptyCache` forgets it.
+    private let store: SwiftDataStore
 
     /// Reading a page happens on the device, so this is the real one even while the server is a mock.
     private let captureService = VisionCaptureService()
@@ -26,6 +29,22 @@ struct BookApp: App {
     /// Chosen once, so the first screen is right from the first frame.
     private let launchPath = LastCapture.launchPath(after: .load())
 
+    init() {
+        let arguments = ProcessInfo.processInfo.arguments
+        let isFirstRun = arguments.contains("-mockFirstRun")
+        let store = isFirstRun ? .inMemory() : SwiftDataStore.onDisk(emptied: arguments.contains("-emptyCache"))
+        self.store = store
+        // The mock forgets everything when the app closes. The store doesn't, so it reminds it.
+        backend = MockBackend(
+            configuration: MockConfiguration(launchArguments: arguments),
+            recall: {
+                MockMemory(
+                    library: (try? await store.books()) ?? [],
+                    imagesDrawn: (try? await store.imageCount()) ?? 0
+                )
+            })
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -39,6 +58,7 @@ struct BookApp: App {
                     RootView(launchPath: launchPath).mockBackend(backend)
                 #endif
             }
+            .store(store)
             .environment(\.captureService, captureService)
             .environment(\.cameraService, cameraService)
             .environment(\.settingsStore, settings)

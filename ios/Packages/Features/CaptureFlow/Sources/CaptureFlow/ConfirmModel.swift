@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Observation
+import Store
 
 /// The Confirm sheet: the place a lookup found, and moving the reader's progress there.
 @Observable final class ConfirmModel: Identifiable {
@@ -42,7 +43,7 @@ import Observation
     ///
     /// Progress is the furthest place confirmed, so it only moves forward here: going back to look
     /// at an earlier page mustn't lose the reader's place. They move it back in the book's settings.
-    func save(to library: any LibraryService) async -> Place? {
+    func save(to library: any LibraryService, cachedIn store: any LocalStore) async -> Place? {
         guard let confirmation else { return nil }
         defer { if self.confirmation?.id == confirmation.id { self.confirmation = nil } }
         let place = confirmation.place
@@ -51,7 +52,8 @@ import Observation
                 throw ServiceError.notFound
             }
             if place.seq > mine.furthestSeq {
-                _ = try await library.setProgress(of: bookID, to: place.seq)
+                let moved = try await library.setProgress(of: bookID, to: place.seq)
+                try? await store.save(moved)
             }
             return Task.isCancelled ? nil : place
         } catch is CancellationError {

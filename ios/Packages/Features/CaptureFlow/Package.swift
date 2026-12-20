@@ -15,12 +15,13 @@ let package = Package(
         .package(path: "../../Core"),
         .package(path: "../../DesignSystem"),
         .package(path: "../../MockBackend"),
+        .package(path: "../../Store"),
     ],
     targets: [
         .target(
             name: "CaptureFlow",
             dependencies: [
-                "Capture", "Core", "DesignSystem", "MockBackend",
+                "Capture", "Core", "DesignSystem", "MockBackend", "Store",
                 .product(name: "Fixtures", package: "APIClient"),
             ],
             swiftSettings: [

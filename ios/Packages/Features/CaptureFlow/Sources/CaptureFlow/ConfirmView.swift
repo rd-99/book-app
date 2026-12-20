@@ -2,6 +2,7 @@ import Core
 import DesignSystem
 import Fixtures
 import MockBackend
+import Store
 import SwiftUI
 
 /// The sheet that checks we found the right place before anything is drawn. Every label is the
@@ -14,6 +15,7 @@ struct ConfirmView: View {
     let typeInstead: () -> Void
 
     @Environment(\.libraryService) private var library
+    @Environment(\.localStore) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -35,7 +37,7 @@ struct ConfirmView: View {
         // Half the screen shows too little of the largest text.
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .task(id: model.confirmation?.id) {
-            if let place = await model.save(to: library) { confirmed(place) }
+            if let place = await model.save(to: library, cachedIn: store) { confirmed(place) }
         }
         .onChange(of: model.problem) { _, problem in
             if let problem { AccessibilityNotification.Announcement(problem).post() }

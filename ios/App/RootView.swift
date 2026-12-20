@@ -1,6 +1,7 @@
 import Core
 import Library
 import MockBackend
+import Store
 import StylePicker
 import SwiftUI
 
@@ -64,10 +65,12 @@ struct RootView: View {
 #Preview("Library") {
     RootView()
         .mockBackend(MockBackend(configuration: .instant))
+        .store(.inMemory())
 }
 
 #Preview("First run, dark") {
     RootView()
         .mockBackend(MockBackend(configuration: MockConfiguration(latency: .zero, library: [])))
+        .store(.inMemory())
         .preferredColorScheme(.dark)
 }
