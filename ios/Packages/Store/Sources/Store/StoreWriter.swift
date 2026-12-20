@@ -49,7 +49,7 @@ import SwiftData
         if let existing = try savedMoment(MomentID(bookID: render.bookID, seq: place.seq)) {
             moment = existing
         } else {
-            moment = SavedMoment(at: place, in: render.bookID, showing: render.id, drawnAt: date)
+            moment = SavedMoment(at: place, in: render.bookID, showing: render.id, at: url, drawnAt: date)
             modelContext.insert(moment)
         }
         if let image = moment.images.first(where: { $0.id == render.id.rawValue }) {
@@ -59,7 +59,20 @@ import SwiftData
             modelContext.insert(image)
             image.moment = moment
             moment.lastDrawnAt = date
+        }
+        try modelContext.save()
+    }
+
+    func apply(_ edit: ReaderEdit) throws {
+        switch edit {
+        case .favorite(let id, let isFavorite):
+            try savedMoment(id)?.isFavorite = isFavorite
+        case .shownImage(let id, let renderID):
+            guard let moment = try savedMoment(id), moment.shownRenderID != renderID.rawValue,
+                let image = moment.images.first(where: { $0.id == renderID.rawValue })
+            else { return }
             moment.shownRenderID = image.id
+            moment.shownImageURL = image.url
         }
         try modelContext.save()
     }

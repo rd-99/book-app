@@ -20,10 +20,13 @@ import SwiftData
     public internal(set) var lastDrawnAt: Date
     /// The image that stands for it: the one the reader last looked at.
     public internal(set) var shownRenderID: String
+    /// That image's address, kept here so that a list doesn't have to look its images up.
+    public internal(set) var shownImageURL: URL
+    public internal(set) var isFavorite = false
     @Relationship(deleteRule: .cascade, inverse: \SavedImage.moment)
     var images: [SavedImage] = []
 
-    init(at place: Place, in bookID: BookID, showing renderID: RenderID, drawnAt date: Date) {
+    init(at place: Place, in bookID: BookID, showing renderID: RenderID, at url: URL, drawnAt date: Date) {
         id = MomentID(bookID: bookID, seq: place.seq).rawValue
         self.bookID = bookID.rawValue
         seq = place.seq
@@ -34,6 +37,7 @@ import SwiftData
         chapterTitle = place.chapter.title
         lastDrawnAt = date
         shownRenderID = renderID.rawValue
+        shownImageURL = url
     }
 
     /// The images, oldest first.
@@ -41,9 +45,14 @@ import SwiftData
         images.sorted { $0.drawnAt < $1.drawnAt }.map(\.render)
     }
 
+    public var momentID: MomentID { MomentID(rawValue: id) }
+
     /// The image that stands for it.
-    public var shownImage: SavedImage? {
-        images.first { $0.id == shownRenderID } ?? images.max { $0.drawnAt < $1.drawnAt }
+    public var shownRender: RenderID { RenderID(shownRenderID) }
+
+    /// Where in its chapter it is, for a list that already says the chapter, e.g. "p. 19".
+    public var positionInChapter: String {
+        label.split(separator: " · ").last.map(String.init) ?? label
     }
 
     public var chapter: Chapter {

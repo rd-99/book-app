@@ -19,6 +19,26 @@ private struct MomentPreview: View {
     }
 }
 
+/// A Moment opened from the timeline, with two images kept on the phone.
+private struct SavedMomentPreview: View {
+    @State private var opened: RenderID?
+    private let store = SwiftDataStore.inMemory()
+
+    var body: some View {
+        NavigationStack {
+            if let opened { MomentView(.existing(opened)) }
+        }
+        .store(store)
+        .task {
+            guard let moment = MockMoments.make(1).first else { return }
+            let second = try? await MockBackend(configuration: .instant).regenerate(moment.render.id)
+            try? await store.save(moment.render, at: moment.place)
+            if let second { try? await store.save(second.with(moment.render.status), at: moment.place) }
+            opened = moment.render.id
+        }
+    }
+}
+
 /// Three takes, and a first one in another style. With a Tweak, the last take has it.
 private struct TakesPreview: View {
     var tweak: Tweak?
@@ -112,6 +132,14 @@ extension MockConfiguration {
 
 #Preview("Offline, dark") {
     MomentPreview(configuration: .offline).preferredColorScheme(.dark)
+}
+
+#Preview("Kept on the phone") {
+    SavedMomentPreview()
+}
+
+#Preview("Kept on the phone, dark") {
+    SavedMomentPreview().preferredColorScheme(.dark)
 }
 
 #Preview("Three takes") {
