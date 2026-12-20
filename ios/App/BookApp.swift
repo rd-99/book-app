@@ -47,6 +47,9 @@ struct BookApp: App {
                     imagesDrawn: (try? await store.imageCount()) ?? 0
                 )
             })
+        if let count = MockMoments.count(in: arguments) {
+            Task { for moment in MockMoments.make(count) { try? await store.save(moment.render, at: moment.place) } }
+        }
     }
 
     var body: some Scene {

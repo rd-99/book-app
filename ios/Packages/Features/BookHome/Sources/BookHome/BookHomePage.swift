@@ -13,7 +13,7 @@ struct BookHomePage: View {
         ScrollView {
             VStack(spacing: Spacing.xxLarge) {
                 BookHeader(content: content)
-                RecentMoments(isStarted: content.isStarted)
+                RecentMoments(bookID: content.book.id, isStarted: content.isStarted)
             }
             .padding(.horizontal, Spacing.large)
             .padding(.bottom, Spacing.large)
@@ -63,27 +63,4 @@ private struct BookHeader: View {
     }
 
     private static let largestCoverWidth: CGFloat = 200
-}
-
-/// The reader's latest images from this book. Always empty until Moments are kept (build slice 6).
-private struct RecentMoments: View {
-    let isStarted: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            Text("Recent Moments")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text(
-                isStarted
-                    ? "No Moments yet. Capture a page to see what it looks like."
-                    : "Start reading, then capture a page to see what it looks like."
-            )
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Spacing.large)
-            .background(.fill.quaternary, in: .rect(cornerRadius: Radius.medium))
-        }
-    }
 }

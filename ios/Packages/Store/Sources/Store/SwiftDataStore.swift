@@ -55,6 +55,8 @@ public struct SwiftDataStore: LocalStore {
         try await writer.value.save(render, at: place)
     }
 
+    public func apply(_ edit: ReaderEdit) async throws { try await writer.value.apply(edit) }
+
     /// How many images are kept.
     public func imageCount() async throws -> Int { try await writer.value.imageCount() }
 

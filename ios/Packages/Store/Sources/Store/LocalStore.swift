@@ -14,6 +14,9 @@ public protocol LocalStore: Sendable {
     /// Keeps a finished image as part of the Moment at its place. One that isn't done is ignored.
     func save(_ render: Render, at place: Place) async throws
 
+    /// Makes a change of the reader's. One to something that isn't kept is ignored.
+    func apply(_ edit: ReaderEdit) async throws
+
     /// Forgets everything.
     func wipe() async throws
 }

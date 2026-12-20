@@ -1,19 +1,37 @@
 import Core
 import MockBackend
+import Store
+import SwiftData
 import SwiftUI
 
-/// The Moment screen. A new image is drawn in the reader's default style.
+/// The Moment screen. A new image is drawn in the reader's default style. One that's kept on the
+/// phone opens with the rest of its Moment, without asking the server.
 public struct MomentView: View {
     private let subject: MomentSubject
 
+    @Query private var saved: [SavedImage]
     @Environment(\.settingsStore) private var settings
 
     public init(_ subject: MomentSubject) {
         self.subject = subject
+        let id =
+            switch subject {
+            case .existing(let id): id.rawValue
+            case .new: ""
+            }
+        _saved = Query(filter: #Predicate { $0.id == id })
     }
 
     public var body: some View {
-        MomentScreen(
-            model: MomentModel(subject, defaultStyle: settings.defaultStyleID ?? ArtStyle.standard.id))
+        MomentScreen(model: model)
+    }
+
+    /// Only the first one is used: the screen keeps it.
+    private var model: MomentModel {
+        if case .existing(let id) = subject, let moment = saved.first?.moment {
+            MomentModel(moment.renders, at: moment.place, showing: id)
+        } else {
+            MomentModel(subject, defaultStyle: settings.defaultStyleID ?? ArtStyle.standard.id)
+        }
     }
 }

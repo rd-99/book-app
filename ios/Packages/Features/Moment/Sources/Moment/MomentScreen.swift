@@ -52,7 +52,8 @@ struct MomentScreen: View {
         .navigationTitle("Moment")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                FavoriteButton(momentID: model.momentID)
                 Button("Regenerate", systemImage: "arrow.clockwise", action: model.regenerate)
                     .disabled(!model.canRegenerate)
                     .accessibilityHint("Draws this image again")
@@ -61,7 +62,8 @@ struct MomentScreen: View {
         .task(id: connection) {
             if connection.isOpen { await model.follow(with: renderService, keepingIn: store) }
         }
-        // The task above ends with the screen. This one isn't tied to it.
+        .task(id: model.renderOnScreen) { await model.rememberImageOnScreen(in: store) }
+        // The first task above ends with the screen. This one isn't tied to it.
         .onDisappear {
             Task { await model.finishDrawing(with: renderService, keepingIn: store, loadingWith: images) }
         }

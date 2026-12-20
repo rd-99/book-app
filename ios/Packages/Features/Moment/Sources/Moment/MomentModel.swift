@@ -44,6 +44,29 @@ import Store
         }
     }
 
+    /// Images that are kept on the phone, all done.
+    ///
+    /// - Parameter shown: The one to open on.
+    init(_ renders: [Render], at place: Place, showing shown: RenderID) {
+        self.place = place
+        allTakes = renders.enumerated().compactMap { index, render in
+            guard case .done(let url) = render.status else { return nil }
+            return MomentTake(
+                id: index, source: .existing(render.id), styleID: render.styleID, tweak: render.tweak, render: render,
+                phase: .done(imageURL: url))
+        }
+        if let render = renders.first(where: { $0.id == shown }) ?? renders.last {
+            moment = RenderRequest(bookID: render.bookID, seq: render.seq, styleID: render.styleID)
+            styleID = render.styleID
+            selections[render.styleID] = allTakes.first { $0.render?.id == render.id }?.id
+        }
+        // The reader has seen them before, so none of them is news.
+        self.shown = Set(allTakes.map(\.id))
+    }
+
+    /// Nil for an existing image until the server has answered.
+    var momentID: MomentID? { moment.map { MomentID(bookID: $0.bookID, seq: $0.seq) } }
+
     /// The takes in the style being shown.
     var takes: [MomentTake] { allTakes.filter { $0.styleID == styleID } }
 
@@ -55,6 +78,9 @@ import Store
 
     /// The take on screen.
     var selectedTake: MomentTake? { takes.first { $0.id == selection } }
+
+    /// The image on screen, if it's done.
+    var renderOnScreen: RenderID? { selectedTake.flatMap { $0.isDone ? $0.render?.id : nil } }
 
     /// The take being drawn in this style, if one is.
     var drawing: MomentTake? { takes.first(where: \.isDrawing) }
@@ -91,6 +117,13 @@ import Store
             case .done(let imageURL) = take.phase
         else { return }
         try? await store.save(render.with(.done(imageURL: imageURL)), at: place)
+        await rememberImageOnScreen(in: store)
+    }
+
+    /// The image the reader last looked at stands for the Moment in lists.
+    func rememberImageOnScreen(in store: any LocalStore) async {
+        guard let momentID, let renderOnScreen else { return }
+        try? await store.apply(.shownImage(momentID, renderOnScreen))
     }
 
     private func follow(_ take: MomentTake, with service: any RenderService) async {

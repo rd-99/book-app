@@ -7,6 +7,8 @@ import SwiftUI
 private struct BookHomePreview: View {
     var configuration = MockConfiguration.instant
     var title = "Dracula"
+    var momentCount = 0
+    @State private var store = SwiftDataStore.inMemory()
 
     private var bookID: BookID {
         MockCatalog.library.first { $0.book.title == title }?.id ?? BookID("bk_missing")
@@ -15,7 +17,10 @@ private struct BookHomePreview: View {
     var body: some View {
         NavigationStack { BookHomeView(bookID: bookID) {} }
             .mockBackend(MockBackend(configuration: configuration))
-            .store(.inMemory())
+            .store(store)
+            .task {
+                for moment in MockMoments.make(momentCount) { try? await store.save(moment.render, at: moment.place) }
+            }
     }
 }
 
@@ -36,6 +41,18 @@ extension MockConfiguration {
 
 #Preview("In progress, AX5") {
     BookHomePreview().dynamicTypeSize(.accessibility5)
+}
+
+#Preview("With Moments") {
+    BookHomePreview(momentCount: 5)
+}
+
+#Preview("With Moments, dark") {
+    BookHomePreview(momentCount: 5).preferredColorScheme(.dark)
+}
+
+#Preview("With Moments, AX5") {
+    BookHomePreview(momentCount: 5).dynamicTypeSize(.accessibility5)
 }
 
 #Preview("Fresh book") {
