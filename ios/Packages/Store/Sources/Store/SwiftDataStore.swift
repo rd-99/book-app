@@ -67,6 +67,8 @@ public struct SwiftDataStore: LocalStore {
         try await writer.value.save(render, at: place)
     }
 
+    public func hasImage(_ id: RenderID) async throws -> Bool { try await writer.value.hasImage(id) }
+
     public func apply(_ edit: ReaderEdit) async throws { try await writer.value.apply(edit) }
 
     public func unsentEdits() async throws -> [UnsentEdit] { try await writer.value.unsentEdits() }

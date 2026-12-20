@@ -131,6 +131,11 @@ actor StoreWriter {
         try modelContext.save()
     }
 
+    func hasImage(_ id: RenderID) throws -> Bool {
+        let id = id.rawValue
+        return try modelContext.fetchCount(FetchDescriptor<SavedImage>(predicate: #Predicate { $0.id == id })) > 0
+    }
+
     func imageCount() throws -> Int {
         try modelContext.fetchCount(FetchDescriptor<SavedImage>())
     }

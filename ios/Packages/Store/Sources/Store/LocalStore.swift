@@ -22,6 +22,8 @@ public protocol LocalStore: Sendable {
 
     /// Keeps a finished image as part of the Moment at its place. One that isn't done is ignored.
     func save(_ render: Render, at place: Place) async throws
+    /// Whether this image is kept.
+    func hasImage(_ id: RenderID) async throws -> Bool
 
     /// Makes a change of the reader's, and keeps it to send to the server. One that changes nothing,
     /// or something that isn't kept, is ignored.
