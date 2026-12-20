@@ -1,5 +1,6 @@
 import Core
 import DesignSystem
+import Store
 import SwiftUI
 
 /// The sheet for changing a style that's already been picked. Tapping one picks it at once.
@@ -34,10 +35,10 @@ public struct StyleSheet: View {
 
 #Preview("Style sheet") {
     @Previewable @State var selection = ArtStyle.standard.id
-    StyleSheet("Default Style", selection: selection) { selection = $0 }
+    StyleSheet("Default Style", selection: selection) { selection = $0 }.store(.inMemory())
 }
 
 #Preview("Style sheet, dark") {
     @Previewable @State var selection = ArtStyle.standard.id
-    StyleSheet("Default Style", selection: selection) { selection = $0 }.preferredColorScheme(.dark)
+    StyleSheet("Default Style", selection: selection) { selection = $0 }.store(.inMemory()).preferredColorScheme(.dark)
 }

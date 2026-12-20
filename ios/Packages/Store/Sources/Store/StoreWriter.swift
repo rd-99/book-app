@@ -40,6 +40,39 @@ import SwiftData
         return try modelContext.fetch(FetchDescriptor<CachedBook>(predicate: #Predicate { $0.id == id })).first
     }
 
+    // MARK: Styles
+
+    func customStyles() throws -> [ArtStyle] { try cachedStyles().map(\.artStyle) }
+
+    func replaceCustomStyles(with styles: [ArtStyle]) throws {
+        let kept = try cachedStyles()
+        guard kept.map(\.artStyle) != styles else { return }
+        for gone in kept where !styles.contains(where: { $0.id.rawValue == gone.id }) { modelContext.delete(gone) }
+        for (position, style) in styles.enumerated() { try upsert(style, at: position) }
+        try modelContext.save()
+    }
+
+    func save(_ style: ArtStyle) throws {
+        let kept = try cachedStyles()
+        let position = kept.first { $0.id == style.id.rawValue }?.position ?? (kept.last?.position ?? -1) + 1
+        try upsert(style, at: position)
+        try modelContext.save()
+    }
+
+    private func upsert(_ style: ArtStyle, at position: Int) throws {
+        if let existing = try cachedStyles().first(where: { $0.id == style.id.rawValue }) {
+            existing.name = style.name
+            existing.text = style.description ?? ""
+            existing.position = position
+        } else {
+            modelContext.insert(CachedStyle(style, at: position))
+        }
+    }
+
+    private func cachedStyles() throws -> [CachedStyle] {
+        try modelContext.fetch(FetchDescriptor<CachedStyle>(sortBy: [SortDescriptor(\.position)]))
+    }
+
     // MARK: Moments
 
     func save(_ render: Render, at place: Place) throws {
@@ -92,6 +125,7 @@ import SwiftData
         // One at a time: deleting in bulk skips the images' link to their Moment, and fails.
         for moment in try modelContext.fetch(FetchDescriptor<SavedMoment>()) { modelContext.delete(moment) }
         try modelContext.delete(model: CachedBook.self)
+        try modelContext.delete(model: CachedStyle.self)
         try modelContext.save()
     }
 }

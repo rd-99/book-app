@@ -104,6 +104,7 @@ public struct MockConfiguration: Sendable {
     /// Every call the mock answers, one case per service method.
     public enum Operation: String, CaseIterable, Sendable {
         case search, details, books, add, setProgress, setStyle, importBook, locate
+        case customStyles, createStyle
         case createRender, render, renderEvents, regenerate, report
     }
 }

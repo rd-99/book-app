@@ -1,10 +1,13 @@
 public struct ArtStyle: Identifiable, Hashable, Sendable {
     public let id: StyleID
     public let name: String
+    /// What the reader wrote, for a style of their own. Nil for a built-in one.
+    public let description: String?
 
-    public init(id: StyleID, name: String) {
+    public init(id: StyleID, name: String, description: String? = nil) {
         self.id = id
         self.name = name
+        self.description = description
     }
 }
 
@@ -13,8 +16,10 @@ extension ArtStyle {
     public static let standard = presets[0]
 
     /// The name to show for a style, or "Unknown" for one that's gone.
-    public static func name(of id: StyleID) -> String {
-        presets.first { $0.id == id }?.name ?? "Unknown"
+    ///
+    /// - Parameter custom: The reader's own styles.
+    public static func name(of id: StyleID, withCustom custom: [ArtStyle]) -> String {
+        (presets + custom).first { $0.id == id }?.name ?? "Unknown"
     }
 
     /// The server's built-in styles, in its order. Written out here until the API can list them.

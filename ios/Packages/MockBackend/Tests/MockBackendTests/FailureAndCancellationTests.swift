@@ -50,6 +50,10 @@ struct FailureAndCancellationTests {
         case .setStyle: _ = try await mock.setStyle(of: dracula.id, to: anime)
         case .importBook: _ = try await mock.importBook(from: URL(filePath: "/Emma.epub"))
         case .locate: _ = try await mock.locate(.page("1"), in: dracula.id)
+        case .customStyles: _ = try await mock.customStyles()
+        case .createStyle:
+            let draft = try #require(StyleDraft(name: "Charcoal", description: "Smudged charcoal on rough paper"))
+            _ = try await mock.create(draft)
         case .createRender: _ = try await mock.create(request)
         case .render: _ = try await mock.render(RenderID("rnd_missing"))
         case .renderEvents: for try await _ in mock.events(for: RenderID("rnd_missing")) {}

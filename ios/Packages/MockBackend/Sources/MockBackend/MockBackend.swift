@@ -2,7 +2,7 @@ import Core
 import Fixtures
 import Foundation
 
-/// The catalog, library, import, locate, render and report services in one, kept in memory for the session:
+/// Every service in one, kept in memory for the session:
 /// an added book shows up in the library, progress moves, and a render goes from queued to its
 /// outcome as it's polled or followed.
 ///
@@ -10,7 +10,7 @@ import Foundation
 ///
 /// A cancelled call throws `CancellationError`, never a `ServiceError`.
 public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService,
-    ReportService
+    ReportService, StyleService
 {
     /// The one the app and previews share when nothing else is injected.
     public static let shared = MockBackend()
@@ -21,6 +21,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     private var recalling: Task<MockMemory, Never>?
     private var hasRecalled = false
     private var library: [BookID: LibraryBook]
+    private var styles: [ArtStyle] = []
     /// The places found by chapter, so progress set to one gets its label.
     private var chapterPlaces: [MomentID: Place] = [:]
     /// The reader's imported books, by file name.
@@ -108,6 +109,21 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         )
         library[bookID] = changed
         return changed
+    }
+
+    // MARK: StyleService
+
+    public func customStyles() async throws -> [ArtStyle] {
+        try await answer(.customStyles)
+        return styles
+    }
+
+    public func create(_ draft: StyleDraft) async throws -> ArtStyle {
+        try await answer(.createStyle)
+        let style = ArtStyle(
+            id: StyleID("st_mock_\(styles.count + 1)"), name: draft.name, description: draft.description)
+        styles.append(style)
+        return style
     }
 
     // MARK: ImportService
@@ -259,6 +275,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         if !memory.library.isEmpty {
             library = Dictionary(memory.library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
+        styles = memory.styles
         earlierImages = memory.imagesDrawn
     }
 

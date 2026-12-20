@@ -9,6 +9,7 @@ import SwiftUI
 /// The reader's choices for one book: its own style, and where they are in it.
 public struct BookSettingsView: View {
     @Query private var books: [CachedBook]
+    @Query private var customStyles: [CachedStyle]
     @State private var model: BookSettingsModel
 
     @Environment(\.libraryService) private var library
@@ -47,7 +48,7 @@ public struct BookSettingsView: View {
             Section {
                 Toggle("Use My Default Style", isOn: usesDefault(styleID))
                 if let styleID {
-                    ValueRow("Style", value: ArtStyle.name(of: styleID)) { model.isPickingStyle = true }
+                    ValueRow("Style", value: name(of: styleID)) { model.isPickingStyle = true }
                         .accessibilityIdentifier("book-style")
                 }
             } header: {
@@ -60,7 +61,7 @@ public struct BookSettingsView: View {
                     }
                     Text(
                         styleID == nil
-                            ? "Your default is \(ArtStyle.name(of: settings.styleID(for: nil)))."
+                            ? "Your default is \(name(of: settings.styleID(for: nil)))."
                             : "New images from this book are drawn in its own style.")
                 }
             }
@@ -72,6 +73,10 @@ public struct BookSettingsView: View {
         .sheet(item: $model.progress) { progress in
             ProgressSheet(model: progress, book: book)
         }
+    }
+
+    private func name(of styleID: StyleID) -> String {
+        ArtStyle.name(of: styleID, withCustom: customStyles.map(\.artStyle))
     }
 
     /// Turning it off starts from the default, so nothing changes until another style is picked.
