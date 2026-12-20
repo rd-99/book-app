@@ -12,6 +12,11 @@ extension ArtStyle {
     /// What's used until the reader picks one.
     public static let standard = presets[0]
 
+    /// The name to show for a style, or "Unknown" for one that's gone.
+    public static func name(of id: StyleID) -> String {
+        presets.first { $0.id == id }?.name ?? "Unknown"
+    }
+
     /// The server's built-in styles, in its order. Written out here until the API can list them.
     public static let presets: [ArtStyle] = [
         ArtStyle(id: StyleID("st_romance_cover"), name: "Romance cover"),

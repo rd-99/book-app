@@ -13,6 +13,14 @@ public enum LocateQuery: Hashable, Sendable {
 /// How far into a chapter.
 public enum ChapterPoint: CaseIterable, Hashable, Sendable {
     case start, middle, end
+
+    public var title: String {
+        switch self {
+        case .start: "Start"
+        case .middle: "Middle"
+        case .end: "End"
+        }
+    }
 }
 
 /// A place in a book, for the reader to confirm.

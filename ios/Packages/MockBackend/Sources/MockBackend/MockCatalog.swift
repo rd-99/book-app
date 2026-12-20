@@ -46,4 +46,21 @@ public enum MockCatalog {
         }
         return Dictionary(places.map { ($0.seq, $0) }, uniquingKeysWith: { first, _ in first })
     }()
+
+    /// A place in a chapter, spaced like Dracula's recorded ones: 25 paragraphs to a chapter and six
+    /// to a page. Nil for the one that's recorded, or a chapter that isn't in the book.
+    static func place(in id: ChapterID, at point: ChapterPoint, of book: BookSummary) -> Place? {
+        let isRecorded = id == Fixtures.prideAndPrejudice.chapters.first?.id && point == .middle
+        guard !isRecorded, let chapter = details(of: book).chapters.first(where: { $0.id == id }) else { return nil }
+        let (offset, percent) =
+            switch point {
+            case .start: (1, 0)
+            case .middle: (13, 50)
+            case .end: (25, 100)
+            }
+        let seq = (chapter.order - 1) * 25 + offset
+        let page = book.hasPageNumbers ? "\(max(1, (seq + 3) / 6))" : nil
+        let position = page.map { "p. \($0)" } ?? "\(percent)% in"
+        return Place(seq: seq, label: "\(chapter.displayTitle) · \(position)", chapter: chapter, page: page)
+    }
 }

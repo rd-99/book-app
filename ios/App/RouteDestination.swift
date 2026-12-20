@@ -3,6 +3,7 @@ import CaptureFlow
 import Core
 import Moment
 import Moments
+import Settings
 import SwiftUI
 
 /// The screen a `Route` leads to. The only place that knows every feature.
@@ -18,8 +19,8 @@ struct RouteDestination: View {
         case .newMoment(let bookID, let place): MomentView(.new(bookID, place))
         case .moment(let renderID): MomentView(.existing(renderID))
         case .moments(let bookID): MomentsView(bookID: bookID)
-        case .bookSettings: PlaceholderScreen(title: "Book Settings", systemImage: "slider.horizontal.3")
-        case .settings: PlaceholderScreen(title: "Settings", systemImage: "gearshape")
+        case .bookSettings(let bookID): BookSettingsView(bookID: bookID)
+        case .settings: SettingsView()
         }
     }
 }

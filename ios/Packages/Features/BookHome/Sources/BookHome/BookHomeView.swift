@@ -24,6 +24,14 @@ public struct BookHomeView: View {
             .navigationTitle(model.content.value?.book.title ?? "Book")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink(value: Route.bookSettings(model.bookID)) {
+                        Label("Book Settings", systemImage: "slider.horizontal.3")
+                    }
+                    .accessibilityIdentifier("book-settings")
+                }
+            }
             .task { await model.load(from: catalogService, and: libraryService, cachedIn: store) }
     }
 

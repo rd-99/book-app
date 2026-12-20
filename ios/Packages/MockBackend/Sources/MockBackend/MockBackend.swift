@@ -21,6 +21,8 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     private var recalling: Task<MockMemory, Never>?
     private var hasRecalled = false
     private var library: [BookID: LibraryBook]
+    /// The places found by chapter, so progress set to one gets its label.
+    private var chapterPlaces: [MomentID: Place] = [:]
     /// The reader's imported books, by file name.
     private var imports: [String: BookSummary] = [:]
     private var renders: [RenderID: Render] = [:]
@@ -87,12 +89,25 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         guard seq >= 0 else {
             throw ServiceError.invalidInput(field: .position, message: "That isn't a place in this book.")
         }
-        let label = seq == 0 ? "Not started" : MockCatalog.places[seq]?.label ?? "Paragraph \(seq)"
+        let place = MockCatalog.places[seq] ?? chapterPlaces[MomentID(bookID: bookID, seq: seq)]
+        let label = seq == 0 ? "Not started" : place?.label ?? "Paragraph \(seq)"
         let moved = LibraryBook(
-            book: current.book, furthestSeq: seq, progressLabel: label, addedAt: current.addedAt, updatedAt: now()
+            book: current.book, furthestSeq: seq, progressLabel: label, styleOverride: current.styleOverride,
+            addedAt: current.addedAt, updatedAt: now()
         )
         library[bookID] = moved
         return moved
+    }
+
+    public func setStyle(of bookID: BookID, to styleID: StyleID?) async throws -> LibraryBook {
+        try await answer(.setStyle)
+        guard let current = library[bookID] else { throw ServiceError.notFound }
+        let changed = LibraryBook(
+            book: current.book, furthestSeq: current.furthestSeq, progressLabel: current.progressLabel,
+            styleOverride: styleID, addedAt: current.addedAt, updatedAt: now()
+        )
+        library[bookID] = changed
+        return changed
     }
 
     // MARK: ImportService
@@ -124,7 +139,11 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
             }
         }
         if let result = configuration.locateResult { return result }
-        if case .chapter = query { return Fixtures.locatedByChapter }
+        if case .chapter(let id, let point) = query {
+            guard let place = MockCatalog.place(in: id, at: point, of: book) else { return Fixtures.locatedByChapter }
+            chapterPlaces[MomentID(bookID: bookID, seq: place.seq)] = place
+            return .choices([place])
+        }
         return Fixtures.locatedExactly
     }
 

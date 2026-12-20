@@ -147,16 +147,6 @@ extension TypeInsteadModel.Method {
     }
 }
 
-extension ChapterPoint {
-    fileprivate var title: LocalizedStringKey {
-        switch self {
-        case .start: "Start"
-        case .middle: "Middle"
-        case .end: "End"
-        }
-    }
-}
-
 #Preview("Page number") {
     TypeInsteadView(model: TypeInsteadModel(bookID: Fixtures.dracula.id)) { _ in }
         .mockBackend(MockBackend(configuration: .instant))
