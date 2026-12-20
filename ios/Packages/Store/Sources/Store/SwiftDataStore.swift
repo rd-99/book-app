@@ -6,8 +6,8 @@ import SwiftData
 /// a view picks the changes up.
 public struct SwiftDataStore: LocalStore {
     public let modelContainer: ModelContainer
-    /// Made in a detached task, because a model actor runs on whichever thread it was made on: made
-    /// with the app, it would write on the main thread.
+    /// Made in a detached task, because a context belongs to the thread it's made on: made with the
+    /// app, that would be the main one.
     let writer: Task<StoreWriter, Never>
 
     private init(modelContainer: ModelContainer) {
