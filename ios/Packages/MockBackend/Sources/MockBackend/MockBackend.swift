@@ -10,10 +10,13 @@ import Foundation
 ///
 /// A cancelled call throws `CancellationError`, never a `ServiceError`.
 public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService,
-    ReportService, StyleService
+    ReportService, StyleService, MomentService
 {
     /// The one the app and previews share when nothing else is injected.
     public static let shared = MockBackend()
+
+    /// Whether it can be reached.
+    public nonisolated let connection: MockConnection
 
     private let configuration: MockConfiguration
     private let now: @Sendable () -> Date
@@ -42,6 +45,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         recall: (@Sendable () async -> MockMemory)? = nil
     ) {
         self.configuration = configuration
+        connection = configuration.connection ?? .online
         self.now = now
         self.recall = recall
         library = Dictionary(configuration.library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -243,9 +247,21 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         _ = try known(id)
     }
 
+    // MARK: MomentService
+
+    /// Moments are only kept on the phone until the server has them, so there's nothing to change.
+    public func setFavorite(_ id: MomentID, to isFavorite: Bool) async throws {
+        try await answer(.setFavorite)
+    }
+
+    public func setShownImage(of id: MomentID, to renderID: RenderID) async throws {
+        try await answer(.setShownImage)
+    }
+
     // MARK: Helpers
 
-    /// Waits the configured latency, or `delay`, then fails if this operation is set to.
+    /// Waits the configured latency, or `delay`, then fails if this operation is set to, or if there's
+    /// no connection.
     private func answer(_ operation: MockConfiguration.Operation, after delay: Duration? = nil) async throws {
         let delay = delay ?? configuration.latency
         if delay > .zero {
@@ -253,6 +269,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         }
         await recallOnce()
         try Task.checkCancellation()
+        guard connection.isOnline else { throw ServiceError.offline }
         if let failure = configuration.failure, failure.operation == operation {
             throw failure.error
         }

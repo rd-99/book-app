@@ -14,6 +14,7 @@ public struct CaptureFlowView: View {
     @Environment(\.cameraService) private var cameraService
     @Environment(\.captureService) private var captureService
     @Environment(\.locateService) private var locateService
+    @Environment(\.isOnline) private var isOnline
     @State private var model: CaptureFlowModel
     @State private var screenshot: PhotosPickerItem?
 
@@ -36,7 +37,7 @@ public struct CaptureFlowView: View {
                 OtherWaysIn(
                     useScreenshot: { model.isPickingScreenshot = true }, typeInstead: model.typeInstead
                 )
-                .disabled(model.submission != nil)
+                .disabled(model.submission != nil || !isOnline)
                 .environment(\.colorScheme, showsCamera ? .dark : colorScheme)
             }
             .navigationTitle("Capture")
@@ -46,9 +47,12 @@ public struct CaptureFlowView: View {
             .toolbarColorScheme(showsCamera && model.isOnScreen ? .dark : nil, for: .navigationBar)
             .toolbar {
                 #if DEBUG
-                    ToolbarItem(placement: .primaryAction) { TestPageMenu { page in await model.inject(page) } }
+                    ToolbarItem(placement: .primaryAction) {
+                        TestPageMenu { page in await model.inject(page) }.disabled(!isOnline)
+                    }
                 #endif
             }
+            .onChange(of: isOnline, initial: true) { _, isOnline in model.isOnline = isOnline }
             .onAppear { model.isOnScreen = true }
             .onDisappear { model.isOnScreen = false }
             .task { await model.requestCamera(from: cameraService) }
@@ -80,11 +84,13 @@ public struct CaptureFlowView: View {
 
     private var showsCamera: Bool {
         if case .failed = model.phase { return false }
-        return model.cameraAccess != .denied
+        return isOnline && model.cameraAccess != .denied
     }
 
     @ViewBuilder private var content: some View {
-        if case .failed(let failure) = model.phase {
+        if !isOnline {
+            CaptureOfflineView()
+        } else if case .failed(let failure) = model.phase {
             CaptureFailedView(failure: failure, tryAgain: model.tryAgain)
         } else if model.cameraAccess == .denied {
             CameraDeniedView()

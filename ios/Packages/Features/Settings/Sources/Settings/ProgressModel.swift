@@ -3,7 +3,8 @@ import Foundation
 import Observation
 import Store
 
-/// The sheet for changing where the reader is, forward or back.
+/// The sheet for changing where the reader is, forward or back. Only a chapter needs a connection, to
+/// look it up.
 @Observable final class ProgressModel: Identifiable {
     let id = UUID()
     let bookID: BookID
@@ -56,16 +57,15 @@ import Store
     }
 
     /// Saves what was chosen, if anything was. Returns whether it did.
-    func save(
-        with locate: any LocateService, to library: any LibraryService, cachedIn store: any LocalStore
-    ) async -> Bool {
+    func save(with locate: any LocateService, in store: any LocalStore) async -> Bool {
         guard let submission else { return false }
         defer { if self.submission?.id == submission.id { self.submission = nil } }
         do {
             let place = try await place(for: submission.choice, from: locate)
-            let moved = try await library.setProgress(of: bookID, to: place?.seq ?? 0)
-            try? await store.save(moved)
-            return !Task.isCancelled
+            try Task.checkCancellation()
+            try await store.apply(
+                .progress(bookID, seq: place?.seq ?? 0, label: place?.label ?? "Not started"))
+            return true
         } catch is CancellationError {
             return false
         } catch {

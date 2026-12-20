@@ -16,7 +16,7 @@ struct TweakBar: View {
                     .foregroundStyle(.red)
             }
             HStack(spacing: Spacing.small) {
-                TextField("Change this image…", text: $model.draft)
+                TextField(prompt, text: $model.draft)
                     .submitLabel(.send)
                     .focused($isFocused)
                     .onSubmit(send)
@@ -36,6 +36,10 @@ struct TweakBar: View {
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.large))
         .padding(.horizontal, Spacing.large)
         .padding(.bottom, Spacing.xSmall)
+    }
+
+    private var prompt: LocalizedStringKey {
+        model.isOnline ? "Change this image…" : "Connect to change this image"
     }
 
     private func send() {

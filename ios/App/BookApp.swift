@@ -17,6 +17,9 @@ struct BookApp: App {
     /// `-emptyCache` forgets it.
     private let store: SwiftDataStore
     private let images: CachingImageService
+    /// Sends what the reader changed, once there's a connection.
+    private let sender: EditSender
+    private let connectivity: any ConnectivityService
 
     /// Reading a page happens on the device, so this is the real one even while the server is a mock.
     private let captureService = VisionCaptureService()
@@ -37,10 +40,16 @@ struct BookApp: App {
         let isEmptied = arguments.contains("-emptyCache")
         let store = isFirstRun ? .inMemory() : SwiftDataStore.onDisk(emptied: isEmptied)
         self.store = store
-        images = CachingImageService(files: .inCaches(emptied: isEmptied))
+        let configuration = MockConfiguration(launchArguments: arguments)
+        // The mock's images are files in the app, which would load without a connection.
+        images = CachingImageService(files: .inCaches(emptied: isEmptied)) { url in
+            if configuration.connection?.isOnline == false { throw ServiceError.offline }
+            return try await CachingImageService.download(url)
+        }
+        connectivity = configuration.connection ?? NetworkConnectivity()
         // The mock forgets everything when the app closes. The store doesn't, so it reminds it.
-        backend = MockBackend(
-            configuration: MockConfiguration(launchArguments: arguments),
+        let backend = MockBackend(
+            configuration: configuration,
             recall: {
                 MockMemory(
                     library: (try? await store.books()) ?? [],
@@ -48,6 +57,8 @@ struct BookApp: App {
                     imagesDrawn: (try? await store.imageCount()) ?? 0
                 )
             })
+        self.backend = backend
+        sender = EditSender(store: store, library: backend, moments: backend)
         if let count = MockMoments.count(in: arguments) {
             Task { for moment in MockMoments.make(count) { try? await store.save(moment.render, at: moment.place) } }
         }
@@ -60,10 +71,10 @@ struct BookApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-designSystemGallery") {
                         DesignSystemGallery()
                     } else {
-                        RootView(launchPath: launchPath).mockBackend(backend)
+                        root
                     }
                 #else
-                    RootView(launchPath: launchPath).mockBackend(backend)
+                    root
                 #endif
             }
             .store(store)
@@ -73,5 +84,12 @@ struct BookApp: App {
             .environment(\.settingsStore, settings)
             .tint(.brand)
         }
+    }
+
+    private var root: some View {
+        RootView(launchPath: launchPath)
+            .modifier(StaysInSync(sender: sender))
+            .mockBackend(backend)
+            .environment(\.connectivityService, connectivity)
     }
 }

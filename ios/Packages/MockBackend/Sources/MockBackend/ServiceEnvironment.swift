@@ -12,6 +12,10 @@ extension EnvironmentValues {
     @Entry public var locateService: any LocateService = MockBackend.shared
     @Entry public var renderService: any RenderService = MockBackend.shared
     @Entry public var reportService: any ReportService = MockBackend.shared
+    @Entry public var momentService: any MomentService = MockBackend.shared
+    @Entry public var connectivityService: any ConnectivityService = MockConnection.online
+    /// Whether there's a connection, kept up to date by the app for every screen.
+    @Entry public var isOnline = true
     @Entry public var settingsStore: any SettingsStore = MockSettingsStore.shared
 }
 
@@ -25,5 +29,8 @@ extension View {
             .environment(\.locateService, backend)
             .environment(\.renderService, backend)
             .environment(\.reportService, backend)
+            .environment(\.momentService, backend)
+            .environment(\.connectivityService, backend.connection)
+            .environment(\.isOnline, backend.connection.isOnline)
     }
 }

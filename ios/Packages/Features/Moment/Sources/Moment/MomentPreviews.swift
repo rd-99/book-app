@@ -21,6 +21,7 @@ private struct MomentPreview: View {
 
 /// A Moment opened from the timeline, with two images kept on the phone.
 private struct SavedMomentPreview: View {
+    var connection = MockConnection.online
     @State private var opened: RenderID?
     private let store = SwiftDataStore.inMemory()
 
@@ -28,6 +29,7 @@ private struct SavedMomentPreview: View {
         NavigationStack {
             if let opened { MomentView(.existing(opened)) }
         }
+        .mockBackend(MockBackend(configuration: MockConfiguration(connection: connection)))
         .store(store)
         .task {
             guard let moment = MockMoments.make(1).first else { return }
@@ -140,6 +142,10 @@ extension MockConfiguration {
 
 #Preview("Kept on the phone, dark") {
     SavedMomentPreview().preferredColorScheme(.dark)
+}
+
+#Preview("Kept on the phone, no connection") {
+    SavedMomentPreview(connection: .offline)
 }
 
 #Preview("Three takes") {

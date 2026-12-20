@@ -19,6 +19,8 @@ import Store
     private var selections: [StyleID?: MomentTake.ID] = [:]
     /// Goes up with each new image that appears, for the haptic.
     private(set) var imagesShown = 0
+    /// Drawing anything new needs a connection.
+    var isOnline = true
     /// What the reader is typing to change the image.
     var draft = ""
     /// The sheet that asks what's wrong with an image, when it's up.
@@ -195,7 +197,7 @@ import Store
     }
 
     /// There has to be an image to draw again, and one is drawn at a time.
-    var canRegenerate: Bool { drawing == nil && likeSelected.contains(where: \.isDone) }
+    var canRegenerate: Bool { isOnline && drawing == nil && likeSelected.contains(where: \.isDone) }
 
     /// Draws the image on screen again, with its Tweak if it has one, and shows it after the ones
     /// there are. One that failed earlier is tried again instead of adding another.
@@ -216,7 +218,7 @@ import Store
     }
 
     /// Whether the image can be changed: there's a moment to draw, and nothing is being drawn.
-    var canChange: Bool { moment != nil && drawing == nil }
+    var canChange: Bool { isOnline && moment != nil && drawing == nil }
 
     /// Draws the moment with a change, in the style being shown. The server has one image for each
     /// Tweak, so asking for the same one again goes back to it.
@@ -249,13 +251,16 @@ import Store
         return true
     }
 
-    /// Whether there's a moment to draw in another style yet.
-    var canSwitchStyle: Bool { moment != nil }
+    /// Whether the moment can be shown in a style: it's known, and there's an image in the style or a
+    /// connection to draw one.
+    func canShow(_ id: StyleID) -> Bool {
+        moment != nil && (isOnline || allTakes.contains { $0.styleID == id })
+    }
 
     /// Shows the moment in another style: the takes there are, or a first one, drawn now without
     /// any Tweak, which is for one image only. One being drawn in the old style carries on, and is there on switching back.
     func switchStyle(to id: StyleID) {
-        guard id != styleID, let moment else { return }
+        guard id != styleID, canShow(id), let moment else { return }
         styleID = id
         guard takes.isEmpty else { return }
         add(.new(RenderRequest(bookID: moment.bookID, seq: moment.seq, styleID: id)), in: id)

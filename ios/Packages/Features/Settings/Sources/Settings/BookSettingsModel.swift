@@ -10,8 +10,6 @@ import Store
     var isPickingStyle = false
     /// The sheet for changing where the reader is, when it's up.
     var progress: ProgressModel?
-    /// Why the last change of style wasn't saved.
-    private(set) var problem: String?
     /// The style being saved, shown as picked meanwhile.
     private(set) var change: StyleChange?
 
@@ -29,15 +27,10 @@ import Store
     }
 
     /// Sets the book's own style, or nil for the reader's default.
-    func setStyle(_ id: StyleID?, in library: any LibraryService, cachedIn store: any LocalStore) async {
+    func setStyle(_ id: StyleID?, in store: any LocalStore) async {
         let change = StyleChange(styleID: id)
         self.change = change
-        problem = nil
-        do {
-            try await store.save(try await library.setStyle(of: bookID, to: id))
-        } catch {
-            problem = error.localizedDescription
-        }
+        try? await store.apply(.style(bookID, id))
         // A later pick has taken over, if there's been one.
         if self.change == change { self.change = nil }
     }

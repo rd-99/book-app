@@ -8,6 +8,7 @@ import SwiftUI
 struct StyleSwitcher: View {
     /// Nil until it's known.
     let selection: StyleID?
+    let isAvailable: (StyleID) -> Bool
     let choose: (StyleID) -> Void
 
     @Query(sort: \CachedStyle.position) private var customStyles: [CachedStyle]
@@ -21,6 +22,7 @@ struct StyleSwitcher: View {
             HStack(spacing: Spacing.small) {
                 ForEach(ArtStyle.presets + customStyles.map(\.artStyle)) { style in
                     StyleChip(style.name, isSelected: style.id == selection) { choose(style.id) }
+                        .disabled(!isAvailable(style.id))
                 }
             }
             .scrollTargetLayout()

@@ -48,12 +48,14 @@ import Store
         defer { if self.confirmation?.id == confirmation.id { self.confirmation = nil } }
         let place = confirmation.place
         do {
-            guard let mine = try await library.books().first(where: { $0.id == bookID }) else {
+            guard var mine = try await library.books().first(where: { $0.id == bookID }) else {
                 throw ServiceError.notFound
             }
+            // They may have moved back without the server knowing yet.
+            if let kept = try? await store.save(mine) { mine = kept }
             if place.seq > mine.furthestSeq {
                 let moved = try await library.setProgress(of: bookID, to: place.seq)
-                try? await store.save(moved)
+                try? await store.saveProgress(of: moved)
             }
             return Task.isCancelled ? nil : place
         } catch is CancellationError {

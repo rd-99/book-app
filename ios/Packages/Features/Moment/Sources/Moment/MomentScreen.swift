@@ -10,6 +10,7 @@ struct MomentScreen: View {
     @Environment(\.renderService) private var renderService
     @Environment(\.localStore) private var store
     @Environment(\.imageService) private var images
+    @Environment(\.isOnline) private var isOnline
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: MomentModel
@@ -30,8 +31,7 @@ struct MomentScreen: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, Spacing.large)
-                StyleSwitcher(selection: model.styleID, choose: model.switchStyle)
-                    .disabled(!model.canSwitchStyle)
+                StyleSwitcher(selection: model.styleID, isAvailable: model.canShow, choose: model.switchStyle)
                 if typeSize.isAccessibilitySize { quickTweaks(areFloating: false) }
                 ReportButton(model: model)
                     .padding(.horizontal, Spacing.large)
@@ -59,6 +59,7 @@ struct MomentScreen: View {
                     .accessibilityHint("Draws this image again")
             }
         }
+        .onChange(of: isOnline, initial: true) { _, isOnline in model.isOnline = isOnline }
         .task(id: connection) {
             if connection.isOpen { await model.follow(with: renderService, keepingIn: store) }
         }

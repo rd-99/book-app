@@ -14,10 +14,15 @@ struct ProgressSheet: View {
     @Query private var moments: [SavedMoment]
     @Environment(\.catalogService) private var catalog
     @Environment(\.locateService) private var locate
-    @Environment(\.libraryService) private var library
     @Environment(\.localStore) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isOnline) private var isOnline
     @State private var attempts = 0
+
+    private struct Attempt: Hashable {
+        let count: Int
+        let isOnline: Bool
+    }
 
     init(model: ProgressModel, book: LibraryBook) {
         self.model = model
@@ -70,9 +75,10 @@ struct ProgressSheet: View {
                 }
             }
         }
-        .task(id: attempts) { await model.load(from: catalog) }
+        // Again when the connection comes back.
+        .task(id: Attempt(count: attempts, isOnline: isOnline)) { await model.load(from: catalog) }
         .task(id: model.submission?.id) {
-            if await model.save(with: locate, to: library, cachedIn: store) { dismiss() }
+            if await model.save(with: locate, in: store) { dismiss() }
         }
         .onChange(of: model.problem) { _, problem in
             if let problem { AccessibilityNotification.Announcement(problem).post() }

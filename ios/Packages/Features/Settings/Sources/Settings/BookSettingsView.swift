@@ -12,7 +12,6 @@ public struct BookSettingsView: View {
     @Query private var customStyles: [CachedStyle]
     @State private var model: BookSettingsModel
 
-    @Environment(\.libraryService) private var library
     @Environment(\.localStore) private var store
     @Environment(\.settingsStore) private var settings
 
@@ -54,16 +53,10 @@ public struct BookSettingsView: View {
             } header: {
                 Text("Style")
             } footer: {
-                VStack(alignment: .leading, spacing: Spacing.small) {
-                    if let problem = model.problem {
-                        Label("The style wasn't saved. \(problem)", systemImage: "exclamationmark.circle.fill")
-                            .foregroundStyle(.red)
-                    }
-                    Text(
-                        styleID == nil
-                            ? "Your default is \(name(of: settings.styleID(for: nil)))."
-                            : "New images from this book are drawn in its own style.")
-                }
+                Text(
+                    styleID == nil
+                        ? "Your default is \(name(of: settings.styleID(for: nil)))."
+                        : "New images from this book are drawn in its own style.")
             }
         }
         .animation(.default, value: styleID == nil)
@@ -89,6 +82,6 @@ public struct BookSettingsView: View {
     }
 
     private func setStyle(_ id: StyleID?) {
-        Task { await model.setStyle(id, in: library, cachedIn: store) }
+        Task { await model.setStyle(id, in: store) }
     }
 }

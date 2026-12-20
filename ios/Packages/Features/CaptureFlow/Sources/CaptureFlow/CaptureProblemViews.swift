@@ -20,6 +20,19 @@ struct CaptureFailedView: View {
     }
 }
 
+/// There's no connection. The scanner comes back by itself when there is.
+struct CaptureOfflineView: View {
+    var body: some View {
+        CenteredScroll {
+            ContentUnavailableView(
+                "You're Offline", systemImage: "wifi.slash",
+                description: Text(
+                    "Finding your place in the book needs a connection. Your books and Moments are still here."))
+        }
+        .accessibilityIdentifier("capture-offline")
+    }
+}
+
 /// The reader hasn't let the app use the camera.
 struct CameraDeniedView: View {
     @Environment(\.openURL) private var openURL

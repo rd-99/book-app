@@ -48,8 +48,8 @@ import Store
         if !hasBooks { books = .loading }
         do {
             let latest = try await service.books()
-            books = .loaded(latest)
-            try? await store?.replaceBooks(with: latest)
+            // With the changes the server hasn't been sent yet.
+            books = .loaded((try? await store?.replaceBooks(with: latest)) ?? latest)
         } catch is CancellationError {
             if !hasBooks { books = .idle }
         } catch {
@@ -105,7 +105,7 @@ import Store
         defer { adding.remove(book.id) }
         do {
             let added = try await service.add(book.id)
-            try? await store.save(added)
+            _ = try? await store.save(added)
             if let current = books.value {
                 let others = current.filter { $0.id != added.id }
                 books = .loaded((others + [added]).sorted { $0.updatedAt > $1.updatedAt })

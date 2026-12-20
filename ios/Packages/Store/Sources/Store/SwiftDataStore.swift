@@ -41,15 +41,19 @@ public struct SwiftDataStore: LocalStore {
         }
     }
 
-    private static let schema = Schema([CachedBook.self, CachedStyle.self, SavedMoment.self, SavedImage.self])
+    private static let schema = Schema([
+        CachedBook.self, CachedStyle.self, SavedMoment.self, SavedImage.self, PendingEdit.self,
+    ])
 
     public func books() async throws -> [LibraryBook] { try await writer.value.books() }
 
-    public func replaceBooks(with books: [LibraryBook]) async throws {
+    public func replaceBooks(with books: [LibraryBook]) async throws -> [LibraryBook] {
         try await writer.value.replaceBooks(with: books)
     }
 
-    public func save(_ book: LibraryBook) async throws { try await writer.value.save(book) }
+    public func save(_ book: LibraryBook) async throws -> LibraryBook { try await writer.value.save(book) }
+
+    public func saveProgress(of book: LibraryBook) async throws { try await writer.value.saveProgress(of: book) }
 
     public func customStyles() async throws -> [ArtStyle] { try await writer.value.customStyles() }
 
@@ -64,6 +68,10 @@ public struct SwiftDataStore: LocalStore {
     }
 
     public func apply(_ edit: ReaderEdit) async throws { try await writer.value.apply(edit) }
+
+    public func unsentEdits() async throws -> [UnsentEdit] { try await writer.value.unsentEdits() }
+
+    public func settle(_ unsent: UnsentEdit) async throws { try await writer.value.settle(unsent) }
 
     /// How many images are kept.
     public func imageCount() async throws -> Int { try await writer.value.imageCount() }
