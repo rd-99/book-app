@@ -38,13 +38,15 @@ struct ImageRequest: Hashable {
     let maxPixelSize: Int
     let attempt: Int
 
-    /// - Parameter size: The space the image fills, in points. Its pixels are rounded up to a step
-    ///   of 256, so a small change of layout doesn't decode the image again.
-    init(url: URL, filling size: CGSize, scale: CGFloat, attempt: Int) {
+    /// - Parameters:
+    ///   - size: The space the image fills, in points. Its pixels are rounded up to a step of 256,
+    ///     so a small change of layout doesn't decode the image again.
+    ///   - limit: The most pixels to load, however large the space.
+    init(url: URL, filling size: CGSize, scale: CGFloat, atMost limit: Int?, attempt: Int) {
         self.url = url
         self.attempt = attempt
         let pixels = Int((max(size.width, size.height) * scale).rounded(.up))
-        maxPixelSize = (pixels + Self.step - 1) / Self.step * Self.step
+        maxPixelSize = min((pixels + Self.step - 1) / Self.step * Self.step, limit ?? .max)
     }
 
     private static let step = 256

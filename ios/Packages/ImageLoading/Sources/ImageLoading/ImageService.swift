@@ -11,6 +11,6 @@ public protocol ImageService: Sendable {
 }
 
 extension EnvironmentValues {
-    /// The real one everywhere: the mock backend's images are files, which it loads too.
+    /// The real one everywhere: the mock backend's images are files, which it loads and keeps too.
     @Entry public var imageService: any ImageService = CachingImageService.shared
 }
