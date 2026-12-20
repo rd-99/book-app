@@ -2,6 +2,7 @@ import Capture
 import Core
 import DesignSystem
 import Foundation
+import ImageLoading
 import MockBackend
 import Store
 import SwiftUI
@@ -15,6 +16,7 @@ struct BookApp: App {
     /// What the reader has seen before. A first run has none, however often it's repeated, and
     /// `-emptyCache` forgets it.
     private let store: SwiftDataStore
+    private let images: CachingImageService
 
     /// Reading a page happens on the device, so this is the real one even while the server is a mock.
     private let captureService = VisionCaptureService()
@@ -32,8 +34,10 @@ struct BookApp: App {
     init() {
         let arguments = ProcessInfo.processInfo.arguments
         let isFirstRun = arguments.contains("-mockFirstRun")
-        let store = isFirstRun ? .inMemory() : SwiftDataStore.onDisk(emptied: arguments.contains("-emptyCache"))
+        let isEmptied = arguments.contains("-emptyCache")
+        let store = isFirstRun ? .inMemory() : SwiftDataStore.onDisk(emptied: isEmptied)
         self.store = store
+        images = CachingImageService(files: .inCaches(emptied: isEmptied))
         // The mock forgets everything when the app closes. The store doesn't, so it reminds it.
         backend = MockBackend(
             configuration: MockConfiguration(launchArguments: arguments),
@@ -59,6 +63,7 @@ struct BookApp: App {
                 #endif
             }
             .store(store)
+            .environment(\.imageService, images)
             .environment(\.captureService, captureService)
             .environment(\.cameraService, cameraService)
             .environment(\.settingsStore, settings)

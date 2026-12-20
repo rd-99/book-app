@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import ImageLoading
 import Observation
 import Store
 
@@ -72,11 +73,16 @@ import Store
     }
 
     /// Follows whatever is still being drawn, in any style, to its end. For when the reader leaves
-    /// the screen meanwhile: the images are kept all the same.
-    func finishDrawing(with service: any RenderService, keepingIn store: any LocalStore) async {
+    /// the screen meanwhile: the images are kept all the same, files included.
+    func finishDrawing(
+        with service: any RenderService, keepingIn store: any LocalStore, loadingWith images: any ImageService
+    ) async {
         for take in allTakes where take.isDrawing {
             await follow(take, with: service)
             await keep(take.id, in: store)
+            if case .done(let url)? = allTakes.first(where: { $0.id == take.id })?.phase {
+                _ = try? await images.image(at: url, maxPixelSize: ImageSize.thumbnail)
+            }
         }
     }
 

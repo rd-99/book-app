@@ -8,6 +8,7 @@ import SwiftUI
 public struct LoadedImage: View {
     let url: URL
     let description: String
+    let isThumbnail: Bool
     let loaded: () -> Void
 
     @Environment(\.imageService) private var service
@@ -18,10 +19,12 @@ public struct LoadedImage: View {
 
     /// - Parameters:
     ///   - description: What VoiceOver says the image is.
+    ///   - isThumbnail: Whether it's one of many in a list, so it's never loaded at full size.
     ///   - loaded: Called each time an image appears.
-    public init(url: URL, description: String, loaded: @escaping () -> Void = {}) {
+    public init(url: URL, description: String, isThumbnail: Bool = false, loaded: @escaping () -> Void = {}) {
         self.url = url
         self.description = description
+        self.isThumbnail = isThumbnail
         self.loaded = loaded
     }
 
@@ -55,7 +58,9 @@ public struct LoadedImage: View {
     }
 
     private var request: ImageRequest {
-        ImageRequest(url: url, filling: size, scale: displayScale, attempt: model.attempt)
+        ImageRequest(
+            url: url, filling: size, scale: displayScale, atMost: isThumbnail ? ImageSize.thumbnail : nil,
+            attempt: model.attempt)
     }
 }
 
