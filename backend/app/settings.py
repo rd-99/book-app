@@ -35,6 +35,10 @@ class StorageBackend(StrEnum):
     LOCAL = "local"  # a directory on this machine (the laptop during the MVP test, §12)
 
 
+class PushSenderKind(StrEnum):
+    FAKE = "fake"  # logs each push and reaches no phone. APNs comes with the push key.
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BOOKAPP_", frozen=True, extra="ignore")
 
@@ -65,6 +69,9 @@ class Settings(BaseSettings):
     image_model: str = "google/gemini-nano-banana-3"
     image_aspect_ratio: str = "3:4"  # portrait, for an iPhone held upright (§11)
     image_resolution: Literal["1K", "2K", "4K"] = "1K"
+
+    # Notifications and Live Activity updates (PRODUCT.md §12 "Real-time flow on the server").
+    push_sender: PushSenderKind = PushSenderKind.FAKE
 
     # The matcher (PRODUCT.md §7 "Confidence -> UX"). Starting values; the locate eval tunes them.
     # Share of the input's words that must match for high confidence, and to not be low.

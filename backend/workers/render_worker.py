@@ -5,6 +5,7 @@ run side by side without taking the same job, then runs it (``pipeline.render.ru
 
 - A render left ``running`` longer than ``STALE_AFTER`` (its worker died) is claimed again.
 - After ``MAX_ATTEMPTS`` claims it's marked failed, so one bad job can't loop forever.
+- Each step is pushed to the phones that follow the render (``pipeline.push``).
 - A rate limit puts the render back in the queue and pauses this worker (§10 "Failure handling").
 
 The worker checks for new jobs every ``POLL_INTERVAL_S``. ``LISTEN/NOTIFY`` comes with SSE steps.
@@ -23,9 +24,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import db
 from adapters import AllProvidersFailedError, ModelRouter, RateLimitedError, build_router
+from adapters.push import build_push_sender
 from adapters.storage import Bucket, Storage, build_storage
 from app.settings import Settings
 from db import ModelCall, Render, RenderStatus
+from pipeline.push import RenderPushes, RenderStep
 from pipeline.render import CallLog, run_render
 from pipeline.window import CutoffNotFoundError
 
@@ -110,9 +113,15 @@ async def process_one(
     router: ModelRouter,
     images: Storage,
     *,
+    pushes: RenderPushes | None = None,
     pause: Callable[[float], Awaitable[object]] = asyncio.sleep,
 ) -> bool:
     """Claim and run one render. Returns False when the queue is empty."""
+
+    async def push(step: RenderStep) -> None:
+        if pushes is not None:
+            await pushes.send(render_id, step)
+
     async with sessions() as session:
         render = await claim(session)
         if render is None:
@@ -121,25 +130,33 @@ async def process_one(
         if render.attempts > MAX_ATTEMPTS:
             logger.warning("Render %s failed: gave up after %d attempts", render_id, MAX_ATTEMPTS)
             await fail(session, render_id, f"gave up after {MAX_ATTEMPTS} attempts")
+            await push(RenderStep.FAILED)
             return True
 
         log = CallLog()
         try:
-            await run_render(session, router, images, render, log)
+            await push(RenderStep.READING)
+            await run_render(
+                session, router, images, render, log, on_drawing=lambda: push(RenderStep.DRAWING)
+            )
             await session.commit()
         except RateLimitedError as error:
             wait = min(error.retry_after_s or DEFAULT_RATE_LIMIT_PAUSE_S, MAX_RATE_LIMIT_PAUSE_S)
             logger.warning("Render %s rate limited; back in the queue in %.0f s", render_id, wait)
             await requeue(session, render_id, log)
+            await push(RenderStep.WAITING)
             await pause(wait)
         except (AllProvidersFailedError, CutoffNotFoundError) as error:
             logger.warning("Render %s failed: %s", render_id, error)
             await fail(session, render_id, str(error), log)
+            await push(RenderStep.FAILED)
         except Exception as error:
             logger.exception("Render %s failed unexpectedly", render_id)
             await fail(session, render_id, f"internal error: {type(error).__name__}", log)
+            await push(RenderStep.FAILED)
         else:
             logger.info("Render %s done", render_id)
+            await push(RenderStep.READY)
         return True
 
 
@@ -150,6 +167,7 @@ async def run(settings: Settings) -> None:
     http = httpx2.AsyncClient()  # for real model calls; the adapters set per-call timeouts
     router = build_router(settings, http=http)
     images = build_storage(settings, Bucket.IMAGES)
+    pushes = RenderPushes(sessions, build_push_sender(settings))
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -160,7 +178,7 @@ async def run(settings: Settings) -> None:
     logger.info("Render worker started")
     try:
         while not stop.is_set():
-            if not await process_one(sessions, router, images):
+            if not await process_one(sessions, router, images, pushes=pushes):
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), POLL_INTERVAL_S)
     finally:

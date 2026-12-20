@@ -11,7 +11,7 @@ doesn't depend on that: the text window never reads past the requested position 
 import hashlib
 import json
 import logging
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -267,13 +267,23 @@ def image_prompt(scene: ScenePrompt) -> str:
     return f"{scene.prompt}\n\nAvoid: {'; '.join(scene.avoid)}."
 
 
+async def _nothing() -> None:
+    pass
+
+
 async def draw(
-    router: ModelRouter, window: TextWindow, brief: Brief, log: CallLog | None = None
+    router: ModelRouter,
+    window: TextWindow,
+    brief: Brief,
+    log: CallLog | None = None,
+    *,
+    on_drawing: Callable[[], Awaitable[None]] = _nothing,
 ) -> Drawing:
     """Prompt writer, then image model. If the image model refuses, the prompt writer writes
     a more restrained prompt once; if that's refused too, the router falls back (§10).
 
-    Every call goes into ``log``, including those of a draw that fails."""
+    Every call goes into ``log``, including those of a draw that fails. ``on_drawing`` is called
+    once, when the prompt is written and the image model takes over."""
     log = CallLog() if log is None else log
     writer = Step.PROMPT_WRITER
     style, tweak = brief.style_prompt, brief.tweak
@@ -282,6 +292,7 @@ async def draw(
     )
     prompt = image_prompt(written.result)
     request = ImageRequest(prompt=prompt, seed=brief.seed)
+    await on_drawing()
     try:
         rendered = await _logged(log, Step.IMAGE, router.render(request, fallback_on_refusal=False))
     except RefusalError:
@@ -297,12 +308,14 @@ async def draw(
     return Drawing(written.result, prompt, rendered.result, log.cost_usd)
 
 
-async def run_render(
+async def run_render(  # noqa: PLR0913
     session: AsyncSession,
     router: ModelRouter,
     images: Storage,
     render: Render,
     log: CallLog | None = None,
+    *,
+    on_drawing: Callable[[], Awaitable[None]] = _nothing,
 ) -> None:
     """Draw ``render``, store its image and add its cost records. Sets the row to done; the
     caller commits.
@@ -316,7 +329,7 @@ async def run_render(
         raise UnknownStyleError(render.style_id)
     window = await load_window(session, render.book_id, render.cutoff_seq)
     brief = Brief(style_prompt=style.prompt, tweak=render.tweak, seed=seed_for(render.render_key))
-    drawing = await draw(router, window, brief, log)
+    drawing = await draw(router, window, brief, log, on_drawing=on_drawing)
     key = image_key(render.render_key, drawing.image.media_type)
     await images.put(key, drawing.image.image, content_type=drawing.image.media_type)
 

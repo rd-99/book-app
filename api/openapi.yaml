@@ -350,6 +350,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/push-tokens:
+    post:
+      tags:
+      - push
+      summary: Save Push Token
+      description: Send the reader's notifications to this phone. Sending the same token again is fine.
+      operationId: savePushToken
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushTokenRequest'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/live-activity-tokens:
+    post:
+      tags:
+      - push
+      summary: Save Live Activity Token
+      description: Update this Live Activity as the render is drawn. Ignored if the render is already
+        over.
+      operationId: saveLiveActivityToken
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LiveActivityTokenRequest'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     AddToLibraryRequest:
@@ -569,6 +620,24 @@ components:
       required:
       - books
       title: LibraryOut
+    LiveActivityTokenRequest:
+      properties:
+        token:
+          type: string
+          maxLength: 1024
+          pattern: ^([0-9a-f]{2})+$
+          title: Token
+          description: The token iOS gave the app, as lowercase hexadecimal
+        render_id:
+          type: string
+          title: Render Id
+          description: The render the Live Activity shows, e.g. rn_9q2m4x7f3k
+      additionalProperties: false
+      type: object
+      required:
+      - token
+      - render_id
+      title: LiveActivityTokenRequest
     LocateOut:
       properties:
         request_id:
@@ -647,6 +716,19 @@ components:
       required:
       - furthest_seq
       title: ProgressUpdate
+    PushTokenRequest:
+      properties:
+        token:
+          type: string
+          maxLength: 1024
+          pattern: ^([0-9a-f]{2})+$
+          title: Token
+          description: The token iOS gave the app, as lowercase hexadecimal
+      additionalProperties: false
+      type: object
+      required:
+      - token
+      title: PushTokenRequest
     Readiness:
       properties:
         status:

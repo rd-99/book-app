@@ -335,6 +335,48 @@ extension Components {
                 case books
             }
         }
+        /// - Remark: Generated from `#/components/schemas/LiveActivityTokenRequest`.
+        internal struct LiveActivityTokenRequest: Codable, Hashable, Sendable {
+            /// The token iOS gave the app, as lowercase hexadecimal
+            ///
+            /// - Remark: Generated from `#/components/schemas/LiveActivityTokenRequest/token`.
+            internal var token: Swift.String
+            /// The render the Live Activity shows, e.g. rn_9q2m4x7f3k
+            ///
+            /// - Remark: Generated from `#/components/schemas/LiveActivityTokenRequest/render_id`.
+            internal var renderId: Swift.String
+            /// Creates a new `LiveActivityTokenRequest`.
+            ///
+            /// - Parameters:
+            ///   - token: The token iOS gave the app, as lowercase hexadecimal
+            ///   - renderId: The render the Live Activity shows, e.g. rn_9q2m4x7f3k
+            internal init(
+                token: Swift.String,
+                renderId: Swift.String
+            ) {
+                self.token = token
+                self.renderId = renderId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case token
+                case renderId = "render_id"
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.token = try container.decode(
+                    Swift.String.self,
+                    forKey: .token
+                )
+                self.renderId = try container.decode(
+                    Swift.String.self,
+                    forKey: .renderId
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "token",
+                    "render_id"
+                ])
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/LocateOut`.
         internal struct LocateOut: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LocateOut/request_id`.
@@ -482,6 +524,33 @@ extension Components {
                 )
                 try decoder.ensureNoAdditionalProperties(knownKeys: [
                     "furthest_seq"
+                ])
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PushTokenRequest`.
+        internal struct PushTokenRequest: Codable, Hashable, Sendable {
+            /// The token iOS gave the app, as lowercase hexadecimal
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenRequest/token`.
+            internal var token: Swift.String
+            /// Creates a new `PushTokenRequest`.
+            ///
+            /// - Parameters:
+            ///   - token: The token iOS gave the app, as lowercase hexadecimal
+            internal init(token: Swift.String) {
+                self.token = token
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case token
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.token = try container.decode(
+                    Swift.String.self,
+                    forKey: .token
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "token"
                 ])
             }
         }
