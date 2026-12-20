@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Observation
+import Store
 
 /// The Library screen's state: the reader's books, the shelf search, and a file being imported.
 @Observable final class LibraryModel {
@@ -24,26 +25,31 @@ import Observation
 
     // MARK: My books
 
-    /// Loads the books. Books already on screen stay there while it runs, and stay if it fails:
-    /// this runs again each time the reader comes back to the Library, when old books are better
-    /// than an error.
-    func load(from service: any LibraryService) async {
-        _ = await reload(from: service)
+    /// Shows the books kept on the phone, then the server's. They stay on screen if it fails: this
+    /// runs again each time the reader comes back to the Library, when old books are better than an
+    /// error.
+    func load(from service: any LibraryService, cachedIn store: (any LocalStore)? = nil) async {
+        if let kept = try? await store?.books(), !kept.isEmpty { books = .loaded(kept) }
+        _ = await reload(from: service, cachedIn: store)
     }
 
     /// The reader pulled to refresh, so they're told when it fails.
-    func refresh(from service: any LibraryService) async {
-        if let error = await reload(from: service), books.value != nil {
+    func refresh(from service: any LibraryService, cachedIn store: (any LocalStore)? = nil) async {
+        if let error = await reload(from: service, cachedIn: store), books.value != nil {
             alert = LibraryAlert(title: "Couldn't Refresh", message: error.localizedDescription)
         }
     }
 
     /// Returns why it failed, or nil when it worked or was cancelled.
-    private func reload(from service: any LibraryService) async -> (any Error)? {
+    private func reload(
+        from service: any LibraryService, cachedIn store: (any LocalStore)?
+    ) async -> (any Error)? {
         let hasBooks = books.value != nil
         if !hasBooks { books = .loading }
         do {
-            books = .loaded(try await service.books())
+            let latest = try await service.books()
+            books = .loaded(latest)
+            try? await store?.replaceBooks(with: latest)
         } catch is CancellationError {
             if !hasBooks { books = .idle }
         } catch {
@@ -94,16 +100,17 @@ import Observation
     }
 
     /// Adds a search result to the library. If it's there already, the server returns it unchanged.
-    func add(_ book: BookSummary, to service: any LibraryService) async {
+    func add(_ book: BookSummary, to service: any LibraryService, cachedIn store: any LocalStore) async {
         guard adding.insert(book.id).inserted else { return }
         defer { adding.remove(book.id) }
         do {
             let added = try await service.add(book.id)
+            try? await store.save(added)
             if let current = books.value {
                 let others = current.filter { $0.id != added.id }
                 books = .loaded((others + [added]).sorted { $0.updatedAt > $1.updatedAt })
             } else {
-                await load(from: service)
+                await load(from: service, cachedIn: store)
             }
             booksAdded += 1
         } catch is CancellationError {
@@ -117,11 +124,14 @@ import Observation
 
     /// Imports a file the reader picked. The model owns the task, not the screen, so opening a book
     /// meanwhile doesn't stop the import.
-    func startImport(of file: URL, with importer: any ImportService, into library: any LibraryService) {
+    func startImport(
+        of file: URL, with importer: any ImportService, into library: any LibraryService,
+        cachedIn store: any LocalStore
+    ) {
         guard importTask == nil else { return }
         importingFile = file.lastPathComponent
         importTask = Task {
-            await importBook(from: file, with: importer, into: library)
+            await importBook(from: file, with: importer, into: library, cachedIn: store)
             importingFile = nil
             importTask = nil
         }
@@ -136,7 +146,8 @@ import Observation
     }
 
     private func importBook(
-        from file: URL, with importer: any ImportService, into library: any LibraryService
+        from file: URL, with importer: any ImportService, into library: any LibraryService,
+        cachedIn store: any LocalStore
     ) async {
         // A file from the Files app can only be read between these two calls.
         let isScoped = file.startAccessingSecurityScopedResource()
@@ -144,7 +155,7 @@ import Observation
         do {
             _ = try await importer.importBook(from: file)
             booksAdded += 1
-            await refresh(from: library)
+            await refresh(from: library, cachedIn: store)
         } catch is CancellationError {
             // The reader cancelled it.
         } catch {

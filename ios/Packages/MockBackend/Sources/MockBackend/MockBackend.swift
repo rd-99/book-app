@@ -6,6 +6,8 @@ import Foundation
 /// an added book shows up in the library, progress moves, and a render goes from queued to its
 /// outcome as it's polled or followed.
 ///
+/// It keeps nothing itself between launches, so the app can hand it what it had last time: `recall`.
+///
 /// A cancelled call throws `CancellationError`, never a `ServiceError`.
 public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService,
     ReportService
@@ -15,21 +17,30 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
 
     private let configuration: MockConfiguration
     private let now: @Sendable () -> Date
+    private let recall: (@Sendable () async -> MockMemory)?
+    private var recalling: Task<MockMemory, Never>?
+    private var hasRecalled = false
     private var library: [BookID: LibraryBook]
     /// The reader's imported books, by file name.
     private var imports: [String: BookSummary] = [:]
     private var renders: [RenderID: Render] = [:]
     private var polls: [RenderID: Int] = [:]
     private var startTimes: [RenderID: ContinuousClock.Instant] = [:]
-    private var nextRenderNumber = 1
+    /// Images drawn in earlier launches.
+    private var earlierImages = 0
     /// Which scene each render shows: the next one each time, so that regenerating, another style
     /// and a Tweak all visibly change the image.
     private var pictures: [RenderID: Int] = [:]
 
-    public init(configuration: MockConfiguration = MockConfiguration(), now: @escaping @Sendable () -> Date = Date.init)
-    {
+    /// - Parameter recall: What it had when the app last ran. Asked for once, before the first answer.
+    public init(
+        configuration: MockConfiguration = MockConfiguration(),
+        now: @escaping @Sendable () -> Date = Date.init,
+        recall: (@Sendable () async -> MockMemory)? = nil
+    ) {
         self.configuration = configuration
         self.now = now
+        self.recall = recall
         library = Dictionary(configuration.library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
@@ -92,8 +103,9 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         try await answer(.importBook, after: configuration.latency * 4)
         let name = file.lastPathComponent
         let title = file.deletingPathExtension().lastPathComponent
-        let id = BookID("bk_mock_import_\(imports.count + 1)")
-        let book = imports[name] ?? BookSummary(id: id, title: title, authors: [], pageEdition: nil)
+        let book =
+            imports[name]
+            ?? BookSummary(id: BookID("bk_mock_import_\(name)"), title: title, authors: [], pageEdition: nil)
         imports[name] = book
         return try addToLibrary(book.id).id
     }
@@ -121,18 +133,14 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     public func create(_ request: RenderRequest) async throws -> Render {
         try await answer(.createRender)
         _ = try book(request.bookID)
-        let tweak = request.tweak?.normalized
-        let drawn = renders.values
-            .filter { $0.bookID == request.bookID && $0.seq == request.seq && $0.styleID == request.styleID }
-            .filter { $0.tweak == tweak && $0.status.isDone }
-            .min { $0.variant < $1.variant }
-        if let drawn { return drawn }
-        return start(bookID: request.bookID, seq: request.seq, styleID: request.styleID, tweak: tweak, variant: 0)
+        let key = MockRenderKey(request)
+        if let existing = renders[key.id], existing.status != .failed { return existing }
+        return start(key)
     }
 
     public func render(_ id: RenderID) async throws -> Render {
         try await answer(.render)
-        guard let render = renders[id] else { throw ServiceError.notFound }
+        let render = try known(id)
         guard !render.status.isFinal else { return render }
         let count = polls[id, default: 0] + 1
         polls[id] = count
@@ -165,7 +173,8 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     /// connected then. So stages that are over are sent at once, as a replay.
     private func follow(_ id: RenderID, send: @Sendable (RenderEvent) -> Void) async throws {
         try await answer(.renderEvents)
-        guard let render = renders[id], var time = startTimes[id] else { throw ServiceError.notFound }
+        let render = try known(id)
+        guard var time = startTimes[id] else { throw ServiceError.notFound }
         if let last = render.status.lastEvent { return send(last) }
         for stage in RenderStage.allCases {
             send(.stage(stage))
@@ -187,22 +196,16 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
 
     public func regenerate(_ id: RenderID) async throws -> Render {
         try await answer(.regenerate)
-        guard let original = renders[id] else { throw ServiceError.notFound }
-        let variants = renders.values.filter {
-            $0.bookID == original.bookID && $0.seq == original.seq && $0.styleID == original.styleID
-                && $0.tweak == original.tweak
-        }
-        let next = (variants.map(\.variant).max() ?? original.variant) + 1
-        return start(
-            bookID: original.bookID, seq: original.seq, styleID: original.styleID, tweak: original.tweak, variant: next
-        )
+        var key = MockRenderKey(try known(id))
+        while renders[key.id] != nil { key.variant += 1 }
+        return start(key)
     }
 
     // MARK: ReportService
 
     public func report(_ id: RenderID, because reason: ReportReason) async throws {
         try await answer(.report)
-        guard renders[id] != nil else { throw ServiceError.notFound }
+        _ = try known(id)
     }
 
     // MARK: Helpers
@@ -213,6 +216,7 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
         if delay > .zero {
             try await Task.sleep(for: delay)
         }
+        await recallOnce()
         try Task.checkCancellation()
         if let failure = configuration.failure, failure.operation == operation {
             throw failure.error
@@ -220,28 +224,43 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     }
 
     private func book(_ id: BookID) throws -> BookSummary {
-        guard let book = (MockCatalog.books + imports.values).first(where: { $0.id == id })
+        guard let book = (MockCatalog.books + imports.values + library.values.map(\.book)).first(where: { $0.id == id })
         else { throw ServiceError.notFound }
         return book
     }
 
-    private func start(bookID: BookID, seq: Int, styleID: StyleID, tweak: String?, variant: Int) -> Render {
-        let id = RenderID("rnd_mock_\(nextRenderNumber)")
-        nextRenderNumber += 1
-        let render = Render(
-            id: id, bookID: bookID, seq: seq, styleID: styleID, tweak: tweak, variant: variant, status: .queued)
-        renders[id] = render
-        startTimes[id] = .now
-        pictures[id] = pictures.count % Fixtures.sceneURLs.count
+    private func recallOnce() async {
+        guard let recall, !hasRecalled else { return }
+        let task = recalling ?? Task { await recall() }
+        recalling = task
+        let memory = await task.value
+        // Another call may have been waiting for it too.
+        guard !hasRecalled else { return }
+        hasRecalled = true
+        if !memory.library.isEmpty {
+            library = Dictionary(memory.library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        earlierImages = memory.imagesDrawn
+    }
+
+    private func start(_ key: MockRenderKey) -> Render {
+        let render = key.render(.queued)
+        renders[key.id] = render
+        polls[key.id] = nil
+        startTimes[key.id] = .now
+        pictures[key.id] = (earlierImages + pictures.count) % Fixtures.sceneURLs.count
         return render
+    }
+
+    /// A render from this launch, or one from an earlier launch, which its id describes.
+    private func known(_ id: RenderID) throws -> Render {
+        if let render = renders[id] { return render }
+        guard let key = MockRenderKey(id) else { throw ServiceError.notFound }
+        return start(key)
     }
 }
 
 extension RenderStatus {
-    fileprivate var isDone: Bool {
-        if case .done = self { true } else { false }
-    }
-
     /// The event that says the render is over, if it is.
     fileprivate var lastEvent: RenderEvent? {
         switch self {
@@ -249,11 +268,5 @@ extension RenderStatus {
         case .done(let imageURL): .completed(imageURL: imageURL)
         case .failed: .failed
         }
-    }
-}
-
-extension Render {
-    fileprivate func with(_ status: RenderStatus) -> Render {
-        Render(id: id, bookID: bookID, seq: seq, styleID: styleID, tweak: tweak, variant: variant, status: status)
     }
 }

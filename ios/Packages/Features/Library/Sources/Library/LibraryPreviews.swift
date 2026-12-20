@@ -1,5 +1,6 @@
 import Core
 import MockBackend
+import Store
 import SwiftUI
 
 /// The Library on a mock set up for one state.
@@ -13,7 +14,8 @@ private struct LibraryPreview: View {
         model.searchText = searchText
         if let importing {
             let backend = MockBackend(configuration: configuration)
-            model.startImport(of: URL(filePath: importing), with: backend, into: backend)
+            model.startImport(
+                of: URL(filePath: importing), with: backend, into: backend, cachedIn: SwiftDataStore.inMemory())
         }
         return model
     }
@@ -21,6 +23,7 @@ private struct LibraryPreview: View {
     var body: some View {
         NavigationStack { LibraryView(model: model) }
             .mockBackend(MockBackend(configuration: configuration))
+            .store(.inMemory())
     }
 }
 

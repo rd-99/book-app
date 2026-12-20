@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Observation
+import Store
 
 /// The Moment screen's state: the images of one moment, each being drawn or done, and which one
 /// is showing.
@@ -62,8 +63,31 @@ import Observation
     /// Asks for the take being drawn if it hasn't been, then follows it until it's over. Safe to
     /// cancel and run again, as when the app goes to the background and comes back: the server
     /// carries on drawing meanwhile, and connecting replays where it is.
-    func follow(with service: any RenderService) async {
+    ///
+    /// A finished image is kept on the phone.
+    func follow(with service: any RenderService, keepingIn store: any LocalStore) async {
         guard let take = drawing else { return }
+        await follow(take, with: service)
+        await keep(take.id, in: store)
+    }
+
+    /// Follows whatever is still being drawn, in any style, to its end. For when the reader leaves
+    /// the screen meanwhile: the images are kept all the same.
+    func finishDrawing(with service: any RenderService, keepingIn store: any LocalStore) async {
+        for take in allTakes where take.isDrawing {
+            await follow(take, with: service)
+            await keep(take.id, in: store)
+        }
+    }
+
+    private func keep(_ id: MomentTake.ID, in store: any LocalStore) async {
+        guard let place, let take = allTakes.first(where: { $0.id == id }), let render = take.render,
+            case .done(let imageURL) = take.phase
+        else { return }
+        try? await store.save(render.with(.done(imageURL: imageURL)), at: place)
+    }
+
+    private func follow(_ take: MomentTake, with service: any RenderService) async {
         do {
             let render = try await render(for: take, from: service)
             switch render.status {
@@ -141,7 +165,7 @@ import Observation
         if let failed = likeSelected.first(where: { !$0.isDone }) {
             selection = failed.id
             tryAgain(failed.id)
-        } else if let original = likeSelected.compactMap(\.render).first {
+        } else if let original = likeSelected.compactMap(\.render).last {
             add(.variant(of: original.id), in: original.styleID, tweak: original.tweak)
         }
     }

@@ -1,12 +1,14 @@
 import Core
 import DesignSystem
 import MockBackend
+import Store
 import SwiftUI
 
 /// A book's own screen: what it is, where the reader is in it, and the Capture button.
 public struct BookHomeView: View {
     @Environment(\.catalogService) private var catalogService
     @Environment(\.libraryService) private var libraryService
+    @Environment(\.localStore) private var store
     @State private var model: BookHomeModel
     private let capture: () -> Void
 
@@ -22,7 +24,7 @@ public struct BookHomeView: View {
             .navigationTitle(model.content.value?.book.title ?? "Book")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
-            .task { await model.load(from: catalogService, and: libraryService) }
+            .task { await model.load(from: catalogService, and: libraryService, cachedIn: store) }
     }
 
     @ViewBuilder private var content: some View {
@@ -34,7 +36,7 @@ public struct BookHomeView: View {
             BookHomePage(content: content, capture: capture)
         case .failed(let message):
             LoadFailedView("Couldn't Load This Book", message: message) {
-                Task { await model.load(from: catalogService, and: libraryService) }
+                Task { await model.load(from: catalogService, and: libraryService, cachedIn: store) }
             }
         }
     }

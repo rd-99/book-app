@@ -1,0 +1,62 @@
+import Core
+import Foundation
+import SwiftData
+
+/// The store in SwiftData. A `StoreWriter` does the work off the main thread, and every `@Query` in
+/// a view picks the changes up.
+public struct SwiftDataStore: LocalStore {
+    public let modelContainer: ModelContainer
+    /// Made in a detached task, because a model actor runs on whichever thread it was made on: made
+    /// with the app, it would write on the main thread.
+    let writer: Task<StoreWriter, Never>
+
+    private init(modelContainer: ModelContainer) {
+        self.modelContainer = modelContainer
+        writer = Task.detached { StoreWriter(modelContainer: modelContainer) }
+    }
+
+    /// Kept between launches.
+    ///
+    /// - Parameter emptied: Whether to forget what was kept before.
+    public static func onDisk(emptied: Bool = false) -> SwiftDataStore {
+        let configuration = ModelConfiguration("BookApp", schema: schema)
+        if !emptied, let container = try? ModelContainer(for: schema, configurations: configuration) {
+            return SwiftDataStore(modelContainer: container)
+        }
+        // Asked to, or it's a file this version can't read. It's only a copy, so start again.
+        for suffix in ["", "-shm", "-wal"] {
+            try? FileManager.default.removeItem(atPath: configuration.url.path(percentEncoded: false) + suffix)
+        }
+        guard let container = try? ModelContainer(for: schema, configurations: configuration) else { return inMemory() }
+        return SwiftDataStore(modelContainer: container)
+    }
+
+    /// Gone when the app closes, for previews, tests and `-mockFirstRun`.
+    public static func inMemory() -> SwiftDataStore {
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        do {
+            return SwiftDataStore(modelContainer: try ModelContainer(for: schema, configurations: configuration))
+        } catch {
+            fatalError("The store's models don't fit together: \(error)")
+        }
+    }
+
+    private static let schema = Schema([CachedBook.self, SavedMoment.self, SavedImage.self])
+
+    public func books() async throws -> [LibraryBook] { try await writer.value.books() }
+
+    public func replaceBooks(with books: [LibraryBook]) async throws {
+        try await writer.value.replaceBooks(with: books)
+    }
+
+    public func save(_ book: LibraryBook) async throws { try await writer.value.save(book) }
+
+    public func save(_ render: Render, at place: Place) async throws {
+        try await writer.value.save(render, at: place)
+    }
+
+    /// How many images are kept.
+    public func imageCount() async throws -> Int { try await writer.value.imageCount() }
+
+    public func wipe() async throws { try await writer.value.wipe() }
+}

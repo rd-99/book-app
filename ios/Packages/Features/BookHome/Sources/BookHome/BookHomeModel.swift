@@ -1,5 +1,6 @@
 import Core
 import Observation
+import Store
 
 /// Book home's state: the book, and where the reader is in it.
 @Observable final class BookHomeModel {
@@ -10,9 +11,13 @@ import Observation
         self.bookID = bookID
     }
 
-    /// Loads the book and the reader's progress. What's on screen stays there while it runs, and
-    /// stays if it fails: this runs again each time the reader comes back, e.g. after a capture.
-    func load(from catalog: any CatalogService, and library: any LibraryService) async {
+    /// Shows the book and the reader's progress as kept on the phone, then as the server has them.
+    /// They stay on screen if it fails: this runs again each time the reader comes back, e.g. after
+    /// a capture.
+    func load(from catalog: any CatalogService, and library: any LibraryService, cachedIn store: any LocalStore) async {
+        if let kept = try? await store.books().first(where: { $0.id == bookID }) {
+            content = .loaded(BookHomeContent(kept))
+        }
         let hasContent = content.value != nil
         if !hasContent { content = .loading }
         do {
@@ -22,6 +27,7 @@ import Observation
             let (book, mine) = try await (details.summary, books.first { $0.id == bookID })
             guard let mine else { throw ServiceError.notFound }
             content = .loaded(BookHomeContent(book: book, progress: mine.progressLabel, isStarted: mine.isStarted))
+            try? await store.save(mine)
         } catch is CancellationError {
             if !hasContent { content = .idle }
         } catch {
@@ -35,4 +41,10 @@ struct BookHomeContent: Equatable {
     /// Where the reader is, as the server wrote it, e.g. "12. The Masquerade · p. 214".
     let progress: String
     let isStarted: Bool
+}
+
+extension BookHomeContent {
+    init(_ mine: LibraryBook) {
+        self.init(book: mine.book, progress: mine.progressLabel, isStarted: mine.isStarted)
+    }
 }

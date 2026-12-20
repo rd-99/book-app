@@ -1,11 +1,13 @@
 import Core
 import DesignSystem
 import MockBackend
+import Store
 import SwiftUI
 
 /// The steps while an image is drawn, then the image, and more takes of it in any style.
 struct MomentScreen: View {
     @Environment(\.renderService) private var renderService
+    @Environment(\.localStore) private var store
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: MomentModel
@@ -55,8 +57,10 @@ struct MomentScreen: View {
             }
         }
         .task(id: connection) {
-            if connection.isOpen { await model.follow(with: renderService) }
+            if connection.isOpen { await model.follow(with: renderService, keepingIn: store) }
         }
+        // The task above ends with the screen. This one isn't tied to it.
+        .onDisappear { Task { await model.finishDrawing(with: renderService, keepingIn: store) } }
         .sheet(item: $model.report) { report in
             ReportView(model: report) { reportSent(report) }
         }
