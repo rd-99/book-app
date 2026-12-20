@@ -2,8 +2,17 @@ import Core
 import Foundation
 import SwiftData
 
-/// Reads and writes the store in its own context, one call at a time.
-@ModelActor actor StoreWriter {
+/// Reads and writes the store in its own context, one call at a time, off the main thread.
+///
+/// Not a `@ModelActor`: that does its work on whichever thread calls it, which for a screen is the
+/// main one.
+actor StoreWriter {
+    private let modelContext: ModelContext
+
+    init(modelContainer: ModelContainer) {
+        modelContext = ModelContext(modelContainer)
+    }
+
     // MARK: Books
 
     func books() throws -> [LibraryBook] {
