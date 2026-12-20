@@ -1,6 +1,7 @@
 import Core
 import Fixtures
 import Foundation
+import os
 
 /// Every service in one, kept in memory for the session:
 /// an added book shows up in the library, progress moves, and a render goes from queued to its
@@ -10,7 +11,7 @@ import Foundation
 ///
 /// A cancelled call throws `CancellationError`, never a `ServiceError`.
 public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService,
-    ReportService, StyleService, MomentService
+    ReportService, StyleService, MomentService, PushTokenService
 {
     /// The one the app and previews share when nothing else is injected.
     public static let shared = MockBackend()
@@ -257,6 +258,21 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     public func setShownImage(of id: MomentID, to renderID: RenderID) async throws {
         try await answer(.setShownImage)
     }
+
+    // MARK: PushTokenService
+
+    /// The mock sends no pushes. `xcrun simctl push` can stand in for the server.
+    public func sendPushToken(_ token: String) async throws {
+        try await answer(.sendPushToken)
+        Self.log.info("Got the push token \(token, privacy: .public)")
+    }
+
+    public func sendLiveActivityToken(_ token: String, for id: RenderID) async throws {
+        try await answer(.sendLiveActivityToken)
+        Self.log.info("Got a Live Activity token for \(id.rawValue, privacy: .public)")
+    }
+
+    private static let log = Logger(subsystem: "app.bookapp", category: "MockBackend")
 
     // MARK: Helpers
 

@@ -83,6 +83,8 @@ targets:
             CFBundleURLSchemes: [bookapp]
         NSSupportsLiveActivities: true
     # Generated too. The group is where the app leaves pictures for the Live Activity.
+    # Remote push (RUT-89) also needs `aps-environment: development` here. Add it once there's an
+    # Apple Developer Program membership: without one, the app can't be signed for a device with it.
     entitlements:
       path: App/BookApp.entitlements
       properties:

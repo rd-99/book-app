@@ -62,6 +62,8 @@ struct FailureAndCancellationTests {
         case .setFavorite: try await mock.setFavorite(MomentID(bookID: dracula.id, seq: 1), to: true)
         case .setShownImage:
             try await mock.setShownImage(of: MomentID(bookID: dracula.id, seq: 1), to: RenderID("rnd_missing"))
+        case .sendPushToken: try await mock.sendPushToken("a1b2")
+        case .sendLiveActivityToken: try await mock.sendLiveActivityToken("a1b2", for: RenderID("rnd_missing"))
         }
     }
 }
