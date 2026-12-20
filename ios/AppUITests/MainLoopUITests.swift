@@ -9,7 +9,7 @@ final class MainLoopUITests: XCTestCase {
         let app = XCUIApplication()
         // Opens on the Library, whatever book was used last on this Simulator. Not `-mockInstant`,
         // which skips the steps.
-        app.launchArguments = ["-lastCapturedBook", ""]
+        app.launchArguments = ["-lastCapturedBook", "", "-mockOnline"]
         app.launch()
 
         // Dracula.

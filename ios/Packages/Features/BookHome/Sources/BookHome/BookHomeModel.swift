@@ -25,9 +25,10 @@ import Store
             async let details = catalog.details(of: bookID)
             async let books = library.books()
             let (book, mine) = try await (details.summary, books.first { $0.id == bookID })
-            guard let mine else { throw ServiceError.notFound }
+            guard var mine else { throw ServiceError.notFound }
+            // With the changes the server hasn't been sent yet.
+            if let kept = try? await store.save(mine) { mine = kept }
             content = .loaded(BookHomeContent(book: book, progress: mine.progressLabel, isStarted: mine.isStarted))
-            try? await store.save(mine)
         } catch is CancellationError {
             if !hasContent { content = .idle }
         } catch {

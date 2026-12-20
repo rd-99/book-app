@@ -11,6 +11,8 @@ import SwiftUI
     let camera = PageCamera()
     /// Whether the screen is showing: not under another one, where the camera is paused.
     var isOnScreen = false
+    /// Finding the page needs a connection, so without one the scanner is off.
+    var isOnline = true
     private var bookTitle: String?
     /// Nil until the reader has been asked.
     private(set) var cameraAccess: CameraAccess?
@@ -65,7 +67,7 @@ import SwiftUI
     static let steadyTime = Duration.milliseconds(500)
 
     var isScanning: Bool {
-        guard isOnScreen, sheet == nil, !isPickingScreenshot else { return false }
+        guard isOnScreen, isOnline, sheet == nil, !isPickingScreenshot else { return false }
         return switch phase {
         case .scanning, .textDetected: true
         case .captured, .failed: false

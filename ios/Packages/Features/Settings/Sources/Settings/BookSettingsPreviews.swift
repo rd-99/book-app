@@ -24,7 +24,9 @@ private struct BookSettingsPreview: View {
         .task {
             let store = SwiftDataStore.inMemory()
             let backend = MockBackend(configuration: .instant)
-            if let book = try? await backend.setStyle(of: MockMoments.bookID, to: style) { try? await store.save(book) }
+            if let book = try? await backend.setStyle(of: MockMoments.bookID, to: style) {
+                _ = try? await store.save(book)
+            }
             for moment in MockMoments.make(3) { try? await store.save(moment.render, at: moment.place) }
             self.store = store
         }

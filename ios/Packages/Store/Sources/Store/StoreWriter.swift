@@ -11,7 +11,8 @@ import SwiftData
             .map(\.libraryBook)
     }
 
-    func replaceBooks(with books: [LibraryBook]) throws {
+    func replaceBooks(with books: [LibraryBook]) throws -> [LibraryBook] {
+        let books = try books.map(withUnsentEdits)
         let ids = books.map(\.id.rawValue)
         for gone in try modelContext.fetch(FetchDescriptor<CachedBook>(predicate: #Predicate { !ids.contains($0.id) }))
         {
@@ -19,11 +20,36 @@ import SwiftData
         }
         for book in books { try upsert(book) }
         try modelContext.save()
+        return books
     }
 
-    func save(_ book: LibraryBook) throws {
+    func save(_ book: LibraryBook) throws -> LibraryBook {
+        let book = try withUnsentEdits(book)
         try upsert(book)
         try modelContext.save()
+        return book
+    }
+
+    func saveProgress(of book: LibraryBook) throws {
+        if let older = try pendingEdit(PendingEdit.Kind.progress.key(for: book.id.rawValue)) {
+            modelContext.delete(older)
+        }
+        _ = try save(book)
+    }
+
+    /// The server's copy of a book, with the changes it hasn't been sent yet.
+    private func withUnsentEdits(_ book: LibraryBook) throws -> LibraryBook {
+        let id = book.id.rawValue
+        let progress = try pendingEdit(PendingEdit.Kind.progress.key(for: id))
+        let style = try pendingEdit(PendingEdit.Kind.style.key(for: id))
+        guard progress != nil || style != nil else { return book }
+        var (seq, label, styleID) = (book.furthestSeq, book.progressLabel, book.styleOverride)
+        if case .progress(_, let newSeq, let newLabel)? = progress?.edit { (seq, label) = (newSeq, newLabel) }
+        if case .style(_, let newStyleID)? = style?.edit { styleID = newStyleID }
+        let dates = [book.updatedAt, progress?.madeAt, style?.madeAt].compactMap { $0 }
+        return LibraryBook(
+            book: book.book, furthestSeq: seq, progressLabel: label, styleOverride: styleID, addedAt: book.addedAt,
+            updatedAt: dates.max() ?? book.updatedAt)
     }
 
     private func upsert(_ book: LibraryBook) throws {
@@ -96,20 +122,6 @@ import SwiftData
         try modelContext.save()
     }
 
-    func apply(_ edit: ReaderEdit) throws {
-        switch edit {
-        case .favorite(let id, let isFavorite):
-            try savedMoment(id)?.isFavorite = isFavorite
-        case .shownImage(let id, let renderID):
-            guard let moment = try savedMoment(id), moment.shownRenderID != renderID.rawValue,
-                let image = moment.images.first(where: { $0.id == renderID.rawValue })
-            else { return }
-            moment.shownRenderID = image.id
-            moment.shownImageURL = image.url
-        }
-        try modelContext.save()
-    }
-
     func imageCount() throws -> Int {
         try modelContext.fetchCount(FetchDescriptor<SavedImage>())
     }
@@ -119,6 +131,59 @@ import SwiftData
         return try modelContext.fetch(FetchDescriptor<SavedMoment>(predicate: #Predicate { $0.id == id })).first
     }
 
+    // MARK: The reader's changes
+
+    func apply(_ edit: ReaderEdit) throws {
+        guard try change(edit) else { return }
+        if let earlier = try pendingEdit(PendingEdit.Fields(edit).key) {
+            earlier.replace(with: edit)
+        } else {
+            modelContext.insert(PendingEdit(edit))
+        }
+        try modelContext.save()
+    }
+
+    /// Returns whether anything changed.
+    private func change(_ edit: ReaderEdit) throws -> Bool {
+        switch edit {
+        case .progress(let id, let seq, let label):
+            guard let book = try cachedBook(id), book.furthestSeq != seq else { return false }
+            book.furthestSeq = seq
+            book.progressLabel = label
+            book.updatedAt = .now
+        case .style(let id, let styleID):
+            guard let book = try cachedBook(id), book.styleOverride != styleID?.rawValue else { return false }
+            book.styleOverride = styleID?.rawValue
+            book.updatedAt = .now
+        case .favorite(let id, let isFavorite):
+            guard let moment = try savedMoment(id), moment.isFavorite != isFavorite else { return false }
+            moment.isFavorite = isFavorite
+        case .shownImage(let id, let renderID):
+            guard let moment = try savedMoment(id), moment.shownRenderID != renderID.rawValue,
+                let image = moment.images.first(where: { $0.id == renderID.rawValue })
+            else { return false }
+            moment.shownRenderID = image.id
+            moment.shownImageURL = image.url
+        }
+        return true
+    }
+
+    func unsentEdits() throws -> [UnsentEdit] {
+        try modelContext.fetch(FetchDescriptor<PendingEdit>(sortBy: [SortDescriptor(\.madeAt)]))
+            .compactMap { row in row.edit.map { UnsentEdit(edit: $0, revision: row.revision) } }
+    }
+
+    func settle(_ unsent: UnsentEdit) throws {
+        guard let row = try pendingEdit(PendingEdit.Fields(unsent.edit).key), row.revision == unsent.revision
+        else { return }
+        modelContext.delete(row)
+        try modelContext.save()
+    }
+
+    private func pendingEdit(_ key: String) throws -> PendingEdit? {
+        try modelContext.fetch(FetchDescriptor<PendingEdit>(predicate: #Predicate { $0.key == key })).first
+    }
+
     // MARK: Everything
 
     func wipe() throws {
@@ -126,6 +191,7 @@ import SwiftData
         for moment in try modelContext.fetch(FetchDescriptor<SavedMoment>()) { modelContext.delete(moment) }
         try modelContext.delete(model: CachedBook.self)
         try modelContext.delete(model: CachedStyle.self)
+        try modelContext.delete(model: PendingEdit.self)
         try modelContext.save()
     }
 }

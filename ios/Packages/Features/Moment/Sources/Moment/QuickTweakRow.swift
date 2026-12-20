@@ -11,6 +11,8 @@ struct QuickTweakRow: View {
     let isFloating: Bool
     let choose: (Tweak) -> Void
 
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Spacing.small) {
@@ -38,7 +40,7 @@ struct QuickTweakRow: View {
         return Group {
             if isFloating {
                 // Not the tint, which is hard to read when the glass is over a dark image.
-                button.buttonStyle(.glass).foregroundStyle(.primary)
+                button.buttonStyle(.glass).foregroundStyle(isEnabled ? .primary : .tertiary)
             } else {
                 button.buttonStyle(.bordered)
             }

@@ -16,6 +16,8 @@ public struct MockConfiguration: Sendable {
     public var pollsUntilFinished: Int
     /// How long each `RenderStage` takes when a render is followed by its events.
     public var stageTime: Duration
+    /// A pretend connection, or nil to go by the phone's own.
+    public var connection: MockConnection?
     /// One operation that always fails, and how.
     public var failure: Failure?
 
@@ -26,6 +28,7 @@ public struct MockConfiguration: Sendable {
         renderOutcome: RenderOutcome = .done,
         pollsUntilFinished: Int = 2,
         stageTime: Duration = .milliseconds(1500),
+        connection: MockConnection? = nil,
         failure: Failure? = nil
     ) {
         self.latency = latency
@@ -34,6 +37,7 @@ public struct MockConfiguration: Sendable {
         self.renderOutcome = renderOutcome
         self.pollsUntilFinished = pollsUntilFinished
         self.stageTime = stageTime
+        self.connection = connection
         self.failure = failure
     }
 
@@ -47,6 +51,9 @@ public struct MockConfiguration: Sendable {
     /// - `-mockSlow`: every call and render stage takes 30 seconds, to look at loading states.
     /// - `-mockFirstRun`: an empty library.
     /// - `-mockOffline books`: that call always fails as if offline. Any `Operation`'s name works.
+    /// - `-mockOffline all`: there's no connection at all, whatever the phone has.
+    /// - `-mockOfflineFor 20`: there's none for that many seconds, then it comes back.
+    /// - `-mockOnline`: there is one, whatever the phone has.
     /// - `-mockImportRefused encrypted`: every import is refused. Any `ImportRefusal`'s name works.
     /// - `-mockLocate exact`, `choices` or `notFound`: what every locate finds.
     /// - `-mockRenderFails drawing`: every render fails at that stage. Any `RenderStage`'s name works.
@@ -63,6 +70,11 @@ public struct MockConfiguration: Sendable {
         }
         if launchArguments.contains("-mockFirstRun") {
             library = []
+        }
+        if launchArguments.contains("-mockOnline") { connection = .online }
+        if Self.value(after: "-mockOffline", in: launchArguments) == "all" { connection = .offline }
+        if let time = Self.value(after: "-mockOfflineFor", in: launchArguments).flatMap(Int.init) {
+            connection = .offline(for: .seconds(time))
         }
         if let operation = Self.value(after: "-mockOffline", in: launchArguments).flatMap(Operation.init) {
             failure = Failure(operation, .offline)
@@ -105,6 +117,6 @@ public struct MockConfiguration: Sendable {
     public enum Operation: String, CaseIterable, Sendable {
         case search, details, books, add, setProgress, setStyle, importBook, locate
         case customStyles, createStyle
-        case createRender, render, renderEvents, regenerate, report
+        case createRender, render, renderEvents, regenerate, report, setFavorite, setShownImage
     }
 }

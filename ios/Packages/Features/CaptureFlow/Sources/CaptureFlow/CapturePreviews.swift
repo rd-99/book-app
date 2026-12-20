@@ -8,13 +8,14 @@ import SwiftUI
 private struct CapturePreview: View {
     var phase = CaptureFlowModel.Phase.scanning
     var access = CameraAccess.allowed
+    var connection = MockConnection.online
 
     var body: some View {
         NavigationStack {
             CaptureFlowView(model: CaptureFlowModel(bookID: Fixtures.dracula.id, phase: phase))
         }
         .environment(\.cameraService, MockCameraService(access: access))
-        .mockBackend(MockBackend(configuration: .instant))
+        .mockBackend(MockBackend(configuration: MockConfiguration(latency: .zero, connection: connection)))
     }
 }
 
@@ -54,12 +55,24 @@ private struct CapturedPreview: View {
     CapturedPreview().preferredColorScheme(.dark)
 }
 
-#Preview("Offline") {
+#Preview("Connection lost during a lookup") {
     CapturePreview(phase: .failed(CaptureFailure(ServiceError.offline)))
 }
 
-#Preview("Offline, dark") {
+#Preview("Connection lost during a lookup, dark") {
     CapturePreview(phase: .failed(CaptureFailure(ServiceError.offline))).preferredColorScheme(.dark)
+}
+
+#Preview("Offline") {
+    CapturePreview(connection: .offline)
+}
+
+#Preview("Offline, dark") {
+    CapturePreview(connection: .offline).preferredColorScheme(.dark)
+}
+
+#Preview("Offline, AX5") {
+    CapturePreview(connection: .offline).dynamicTypeSize(.accessibility5)
 }
 
 #Preview("No text") {

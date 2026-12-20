@@ -53,6 +53,12 @@ public protocol RenderService: Sendable {
     func regenerate(_ id: RenderID) async throws -> Render
 }
 
+public protocol MomentService: Sendable {
+    func setFavorite(_ id: MomentID, to isFavorite: Bool) async throws
+    /// Sets which of the Moment's images stands for it.
+    func setShownImage(of id: MomentID, to renderID: RenderID) async throws
+}
+
 public protocol ReportService: Sendable {
     /// Says an image looks wrong. Nobody reviews it; it's counted to see what to improve.
     func report(_ id: RenderID, because reason: ReportReason) async throws
