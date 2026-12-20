@@ -17,6 +17,8 @@ extension EnvironmentValues {
     /// Whether there's a connection, kept up to date by the app for every screen.
     @Entry public var isOnline = true
     @Entry public var settingsStore: any SettingsStore = MockSettingsStore.shared
+    @Entry public var renderWatcher: any RenderWatching = MockRenderWatcher()
+    @Entry public var pushService: any PushService = MockPushService()
 }
 
 extension View {

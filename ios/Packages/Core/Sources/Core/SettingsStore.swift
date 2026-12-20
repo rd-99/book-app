@@ -8,6 +8,9 @@ public protocol SettingsStore: Sendable {
     /// Whether to tell the reader when an image is ready.
     var wantsNotifications: Bool { get }
     func setWantsNotifications(_ wants: Bool)
+    /// Whether the app has offered to, after the reader's first image. It only does once.
+    var hasOfferedNotifications: Bool { get }
+    func setHasOfferedNotifications()
 }
 
 extension SettingsStore {
@@ -22,6 +25,7 @@ extension SettingsStore {
 public struct SavedSettingsStore: SettingsStore {
     private static let styleKey = "defaultStyle"
     private static let notificationsKey = "wantsNotifications"
+    private static let offeredKey = "hasOfferedNotifications"
 
     public init() {}
 
@@ -37,5 +41,11 @@ public struct SavedSettingsStore: SettingsStore {
 
     public func setWantsNotifications(_ wants: Bool) {
         UserDefaults.standard.set(wants, forKey: Self.notificationsKey)
+    }
+
+    public var hasOfferedNotifications: Bool { UserDefaults.standard.bool(forKey: Self.offeredKey) }
+
+    public func setHasOfferedNotifications() {
+        UserDefaults.standard.set(true, forKey: Self.offeredKey)
     }
 }

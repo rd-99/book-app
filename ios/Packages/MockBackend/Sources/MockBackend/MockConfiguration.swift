@@ -49,6 +49,7 @@ public struct MockConfiguration: Sendable {
     /// Reads the app's launch arguments:
     /// - `-mockInstant`: no delays.
     /// - `-mockSlow`: every call and render stage takes 30 seconds, to look at loading states.
+    /// - `-mockStageTime 6`: each render stage takes that many seconds, to look at a Live Activity.
     /// - `-mockFirstRun`: an empty library.
     /// - `-mockOffline books`: that call always fails as if offline. Any `Operation`'s name works.
     /// - `-mockOffline all`: there's no connection at all, whatever the phone has.
@@ -67,6 +68,9 @@ public struct MockConfiguration: Sendable {
         if launchArguments.contains("-mockSlow") {
             latency = .seconds(30)
             stageTime = .seconds(30)
+        }
+        if let time = Self.value(after: "-mockStageTime", in: launchArguments).flatMap(Int.init) {
+            stageTime = .seconds(time)
         }
         if launchArguments.contains("-mockFirstRun") {
             library = []

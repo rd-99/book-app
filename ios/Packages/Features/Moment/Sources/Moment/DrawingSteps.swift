@@ -32,12 +32,4 @@ extension RenderStage {
             return RenderStep(id: stage.rawValue, title: stage.title, state: state)
         }
     }
-
-    private var title: String {
-        switch self {
-        case .waiting: "Waiting for the artist"
-        case .reading: "Reading the page"
-        case .drawing: "Drawing the moment"
-        }
-    }
 }
