@@ -25,6 +25,9 @@ import Store
     var draft = ""
     /// The sheet that asks what's wrong with an image, when it's up.
     var report: ReportModel?
+    let notificationOffer = NotificationOffer()
+    /// Follows what's being drawn when this screen can't. Set by the screen.
+    @ObservationIgnored var watcher: (any RenderWatching)?
 
     private var shown: Set<MomentTake.ID> = []
     /// Requests the server hasn't answered. The model owns them, not the screen, so going to the
@@ -148,7 +151,14 @@ import Store
 
     private func render(for take: MomentTake, from service: any RenderService) async throws -> Render {
         if let render = take.render { return render }
-        let request = requests[take.id] ?? Task { try await take.source.ask(service) }
+        let request =
+            requests[take.id]
+            ?? Task { [watcher, place] in
+                let render = try await take.source.ask(service)
+                // Here, so that it's watched even if the reader has left by the time there's an answer.
+                watcher?.watch(render, at: place)
+                return render
+            }
         requests[take.id] = request
         defer { requests[take.id] = nil }
         let render = try await request.value

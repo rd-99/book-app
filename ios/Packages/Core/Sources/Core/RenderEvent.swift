@@ -7,6 +7,15 @@ public enum RenderStage: String, CaseIterable, Hashable, Sendable {
     /// Working out what to draw from the book's text.
     case reading
     case drawing
+
+    /// What the reader sees while it's going on.
+    public var title: String {
+        switch self {
+        case .waiting: "Waiting for the artist"
+        case .reading: "Reading the page"
+        case .drawing: "Drawing the moment"
+        }
+    }
 }
 
 /// Something that happened to a render. `completed` and `failed` are always the last.

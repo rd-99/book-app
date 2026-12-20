@@ -1,6 +1,7 @@
 import Core
 import SharedWithWidgets
 import UIKit
+import WhileAway
 
 /// What SwiftUI has no way to get in time: the link the app was launched with.
 ///
@@ -14,7 +15,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, configurationForConnecting session: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
-        if let link = options.urlContexts.first.flatMap({ DeepLink($0.url) }) { inbox?.link = link }
+        let tapped = options.notificationResponse.flatMap(NotificationTaps.link)
+        if let link = options.urlContexts.first.flatMap({ DeepLink($0.url) }) ?? tapped { inbox?.link = link }
         return UISceneConfiguration(name: nil, sessionRole: session.role)
     }
 }

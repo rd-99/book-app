@@ -58,6 +58,8 @@ DerivedData/
 ios/*.xcodeproj/
 ios/App/Info.plist
 ios/Extensions/Widgets/Info.plist
+ios/App/BookApp.entitlements
+ios/Extensions/Widgets/Widgets.entitlements
 
 # Book files (licensed text never goes into the repo)
 *.epub

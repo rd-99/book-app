@@ -8,6 +8,7 @@ import MockBackend
 import SharedWithWidgets
 import Store
 import SwiftUI
+import WhileAway
 
 @main
 struct BookApp: App {
@@ -40,6 +41,12 @@ struct BookApp: App {
 
     /// Where the control, Siri and taps outside the app leave the screen to open.
     private let inbox: LinkInbox
+    /// Follows images being drawn after the reader has left them, or the app.
+    private let watcher: RenderWatcher
+    /// The phone's own even on the mock backend, like the camera.
+    private let push = SystemPushService()
+    private let notificationTaps: NotificationTaps
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let arguments = ProcessInfo.processInfo.arguments
@@ -68,6 +75,10 @@ struct BookApp: App {
         let inbox = LinkInbox()
         self.inbox = inbox
         AppDependencyManager.shared.add(dependency: inbox)
+        notificationTaps = NotificationTaps(opening: inbox)
+        watcher = RenderWatcher(
+            renders: backend, store: store, images: images, settings: settings, push: push,
+            activities: ActivityKitService())
         sender = EditSender(store: store, library: backend, moments: backend)
         delegate.inbox = inbox
         if let count = MockMoments.count(in: arguments) {
@@ -93,6 +104,9 @@ struct BookApp: App {
             .environment(\.captureService, captureService)
             .environment(\.cameraService, cameraService)
             .environment(\.settingsStore, settings)
+            .environment(\.renderWatcher, watcher)
+            .environment(\.pushService, push)
+            .task(id: scenePhase) { if scenePhase == .active { await watcher.readerIsBack() } }
             .tint(.brand)
         }
     }

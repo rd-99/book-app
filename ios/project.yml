@@ -63,6 +63,8 @@ packages:
     path: Packages/Features/StylePicker
   SharedWithWidgets:
     path: Packages/SharedWithWidgets
+  WhileAway:
+    path: Packages/WhileAway
 
 targets:
   BookApp:
@@ -79,6 +81,12 @@ targets:
         CFBundleURLTypes:                         # deep links, see Core's DeepLink
           - CFBundleURLName: app.bookapp
             CFBundleURLSchemes: [bookapp]
+        NSSupportsLiveActivities: true
+    # Generated too. The group is where the app leaves pictures for the Live Activity.
+    entitlements:
+      path: App/BookApp.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.bookapp]
     dependencies:
       - target: Widgets
       - package: Core
@@ -96,6 +104,7 @@ targets:
       - package: Settings
       - package: StylePicker
       - package: SharedWithWidgets
+      - package: WhileAway
     settings:
       base:
         PRODUCT_NAME: BookApp
@@ -111,7 +120,7 @@ targets:
           Pictures never leave your phone, only the text.
         ENABLE_PREVIEWS: YES
 
-  # The Capture Page control.
+  # The Capture Page control and the Live Activity.
   Widgets:
     type: app-extension
     platform: iOS
@@ -125,6 +134,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Extensions/Widgets/Widgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.bookapp]
     dependencies:
       - package: Core
       - package: DesignSystem

@@ -10,6 +10,9 @@ struct MomentScreen: View {
     @Environment(\.renderService) private var renderService
     @Environment(\.localStore) private var store
     @Environment(\.imageService) private var images
+    @Environment(\.renderWatcher) private var watcher
+    @Environment(\.pushService) private var push
+    @Environment(\.settingsStore) private var settings
     @Environment(\.isOnline) private var isOnline
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -27,6 +30,15 @@ struct MomentScreen: View {
                     .id(model.styleID)
                     // Over what's below while an image is pinched larger.
                     .zIndex(1)
+                if model.notificationOffer.isShown {
+                    NotificationOfferCard {
+                        await model.notificationOffer.accept(with: push, rememberingIn: settings)
+                    } decline: {
+                        model.notificationOffer.decline()
+                    }
+                    .padding(.horizontal, Spacing.large)
+                    .transition(.opacity)
+                }
                 caption
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -38,6 +50,7 @@ struct MomentScreen: View {
             }
             .padding(.top, Spacing.small)
             .padding(.bottom, Spacing.large)
+            .animation(.standard, value: model.notificationOffer.isShown)
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .bottom) {
@@ -61,7 +74,12 @@ struct MomentScreen: View {
         }
         .onChange(of: isOnline, initial: true) { _, isOnline in model.isOnline = isOnline }
         .task(id: connection) {
+            model.watcher = watcher
             if connection.isOpen { await model.follow(with: renderService, keepingIn: store) }
+        }
+        .task(id: model.imagesShown) {
+            guard model.imagesShown > 0 else { return }
+            await model.notificationOffer.offer(with: push, rememberingIn: settings)
         }
         .task(id: model.renderOnScreen) { await model.rememberImageOnScreen(in: store) }
         // The first task above ends with the screen. This one isn't tied to it.

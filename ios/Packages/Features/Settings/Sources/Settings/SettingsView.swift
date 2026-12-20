@@ -21,6 +21,9 @@ private struct SettingsScreen: View {
     @State private var model: SettingsModel
     @Query(sort: \CachedStyle.position) private var customStyles: [CachedStyle]
     @Environment(\.styleService) private var styleService
+    @Environment(\.pushService) private var push
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @Environment(\.localStore) private var store
 
     init(model: SettingsModel) {
@@ -44,19 +47,37 @@ private struct SettingsScreen: View {
                 Text("Describe how you'd like images to look, and use it in any book.")
             }
             Section {
-                Toggle("When an Image Is Ready", isOn: $model.wantsNotifications)
+                Toggle("When an Image Is Ready", isOn: isNotifying)
+                    .disabled(model.pushPermission == .denied)
+                if model.pushPermission == .denied {
+                    Button("Open iPhone Settings") {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                    }
+                }
             } header: {
                 Text("Notifications")
             } footer: {
-                Text("Notifications aren't here yet. We'll use your choice once they are.")
+                Text(
+                    model.pushPermission == .denied
+                        ? "Notifications are off for Book App. You can allow them in the iPhone's Settings."
+                        : "We'll tell you if you've left the app while one is being drawn.")
             }
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: scenePhase) { await model.refreshPermission(from: push) }
         .task { await model.refreshStyles(from: styleService, into: store) }
         .sheet(item: $model.newStyle) { NewStyleSheet(model: $0) }
         .sheet(isPresented: $model.isPickingStyle) {
             StyleSheet("Default Style", selection: model.defaultStyleID) { model.defaultStyleID = $0 }
+        }
+    }
+
+    private var isNotifying: Binding<Bool> {
+        Binding {
+            model.isNotifying
+        } set: { isOn in
+            Task { await model.setNotifying(isOn, with: push) }
         }
     }
 
@@ -82,6 +103,7 @@ private struct CustomStyleRow: View {
 /// Settings with a style of the reader's own, or none.
 private struct SettingsPreview: View {
     var hasStyle = true
+    var push = MockPushService()
     private let backend = MockBackend(configuration: .instant)
     private let store = SwiftDataStore.inMemory()
 
@@ -90,6 +112,7 @@ private struct SettingsPreview: View {
             .mockBackend(backend)
             .store(store)
             .environment(\.settingsStore, MockSettingsStore())
+            .environment(\.pushService, push)
             .task {
                 guard hasStyle,
                     let draft = StyleDraft(name: "Charcoal", description: "Smudged charcoal on rough paper"),
@@ -110,6 +133,14 @@ private struct SettingsPreview: View {
 
 #Preview("A style, dark") {
     SettingsPreview().preferredColorScheme(.dark)
+}
+
+#Preview("Notifications off in iPhone Settings") {
+    SettingsPreview(push: MockPushService(.denied))
+}
+
+#Preview("Notifications off in iPhone Settings, dark") {
+    SettingsPreview(push: MockPushService(.denied)).preferredColorScheme(.dark)
 }
 
 #Preview("A style, AX5") {

@@ -8,6 +8,7 @@ public final class MockSettingsStore: SettingsStore {
 
     private let style: Mutex<StyleID?>
     private let notifications = Mutex(false)
+    private let hasOffered = Mutex(false)
 
     public init(defaultStyleID: StyleID? = nil) {
         style = Mutex(defaultStyleID)
@@ -23,5 +24,11 @@ public final class MockSettingsStore: SettingsStore {
 
     public func setWantsNotifications(_ wants: Bool) {
         notifications.withLock { $0 = wants }
+    }
+
+    public var hasOfferedNotifications: Bool { hasOffered.withLock { $0 } }
+
+    public func setHasOfferedNotifications() {
+        hasOffered.withLock { $0 = true }
     }
 }
