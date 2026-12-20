@@ -7,6 +7,7 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry public var catalogService: any CatalogService = MockBackend.shared
     @Entry public var libraryService: any LibraryService = MockBackend.shared
+    @Entry public var styleService: any StyleService = MockBackend.shared
     @Entry public var importService: any ImportService = MockBackend.shared
     @Entry public var locateService: any LocateService = MockBackend.shared
     @Entry public var renderService: any RenderService = MockBackend.shared
@@ -15,10 +16,11 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Uses one mock for all six services, e.g. a preview's empty library or failing search.
+    /// Uses one mock for every service, e.g. a preview's empty library or failing search.
     public func mockBackend(_ backend: MockBackend) -> some View {
         environment(\.catalogService, backend)
             .environment(\.libraryService, backend)
+            .environment(\.styleService, backend)
             .environment(\.importService, backend)
             .environment(\.locateService, backend)
             .environment(\.renderService, backend)

@@ -44,6 +44,7 @@ struct BookApp: App {
             recall: {
                 MockMemory(
                     library: (try? await store.books()) ?? [],
+                    styles: (try? await store.customStyles()) ?? [],
                     imagesDrawn: (try? await store.imageCount()) ?? 0
                 )
             })

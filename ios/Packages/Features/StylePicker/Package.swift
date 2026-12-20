@@ -14,12 +14,13 @@ let package = Package(
         .package(path: "../../DesignSystem"),
         .package(path: "../../ImageLoading"),
         .package(path: "../../MockBackend"),
+        .package(path: "../../Store"),
     ],
     targets: [
         .target(
             name: "StylePicker",
             dependencies: [
-                "Core", "DesignSystem", "ImageLoading", "MockBackend",
+                "Core", "DesignSystem", "ImageLoading", "MockBackend", "Store",
                 .product(name: "Fixtures", package: "APIClient"),
             ],
             swiftSettings: [

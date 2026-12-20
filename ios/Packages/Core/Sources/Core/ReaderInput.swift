@@ -64,3 +64,22 @@ public struct Tweak: Hashable, Sendable {
         text.unicodeScalars.count
     }
 }
+
+/// A style of the reader's own: a name, and how images in it should look.
+public struct StyleDraft: Hashable, Sendable {
+    public static let maximumNameLength = 40
+    public static let descriptionLength = 10...500
+
+    public let name: String
+    public let description: String
+
+    public init?(name: String, description: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let description = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.unicodeScalars.count <= Self.maximumNameLength,
+            Self.descriptionLength.contains(description.unicodeScalars.count)
+        else { return nil }
+        self.name = name
+        self.description = description
+    }
+}

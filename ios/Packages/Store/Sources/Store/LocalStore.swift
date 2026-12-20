@@ -11,6 +11,13 @@ public protocol LocalStore: Sendable {
     /// Adds or updates one book.
     func save(_ book: LibraryBook) async throws
 
+    /// The reader's own styles when they were last loaded, oldest first.
+    func customStyles() async throws -> [ArtStyle]
+    /// Replaces them with the server's.
+    func replaceCustomStyles(with styles: [ArtStyle]) async throws
+    /// Adds one that was just made.
+    func save(_ style: ArtStyle) async throws
+
     /// Keeps a finished image as part of the Moment at its place. One that isn't done is ignored.
     func save(_ render: Render, at place: Place) async throws
 

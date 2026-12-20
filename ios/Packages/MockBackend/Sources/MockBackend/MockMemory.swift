@@ -4,11 +4,14 @@ import Core
 public struct MockMemory: Sendable {
     /// Empty to start with the configuration's library.
     public var library: [LibraryBook]
+    /// The reader's own styles, oldest first.
+    public var styles: [ArtStyle]
     /// How many images there are already, so that the next one shows a different scene.
     public var imagesDrawn: Int
 
-    public init(library: [LibraryBook] = [], imagesDrawn: Int = 0) {
+    public init(library: [LibraryBook] = [], styles: [ArtStyle] = [], imagesDrawn: Int = 0) {
         self.library = library
+        self.styles = styles
         self.imagesDrawn = imagesDrawn
     }
 }

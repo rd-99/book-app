@@ -1,13 +1,16 @@
 import Core
 import DesignSystem
+import Store
+import SwiftData
 import SwiftUI
 
-/// The styles in a row to pick one from, scrolled to the one in use.
+/// The styles in a row to pick one from, the reader's own last, scrolled to the one in use.
 struct StyleSwitcher: View {
     /// Nil until it's known.
     let selection: StyleID?
     let choose: (StyleID) -> Void
 
+    @Query(sort: \CachedStyle.position) private var customStyles: [CachedStyle]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position = ScrollPosition(idType: StyleID.self)
     /// Whether the row has been laid out. It can't be scrolled before.
@@ -16,7 +19,7 @@ struct StyleSwitcher: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Spacing.small) {
-                ForEach(ArtStyle.presets) { style in
+                ForEach(ArtStyle.presets + customStyles.map(\.artStyle)) { style in
                     StyleChip(style.name, isSelected: style.id == selection) { choose(style.id) }
                 }
             }

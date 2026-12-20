@@ -20,6 +20,13 @@ public protocol LibraryService: Sendable {
     func setStyle(of bookID: BookID, to styleID: StyleID?) async throws -> LibraryBook
 }
 
+public protocol StyleService: Sendable {
+    /// The reader's own styles, oldest first. The built-in ones are `ArtStyle.presets`.
+    func customStyles() async throws -> [ArtStyle]
+    /// Saves a style, to use in any book.
+    func create(_ draft: StyleDraft) async throws -> ArtStyle
+}
+
 public protocol ImportService: Sendable {
     /// Uploads the reader's own EPUB in one request and returns once the server has read it. The
     /// book is in their library from then on. The same file again gives the same book. A file the

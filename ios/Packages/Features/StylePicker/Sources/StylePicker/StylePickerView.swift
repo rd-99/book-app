@@ -1,6 +1,7 @@
 import Core
 import DesignSystem
 import MockBackend
+import Store
 import SwiftUI
 
 /// The sheet that asks a new reader which style they'd like, with a picture of each. The first one
@@ -36,13 +37,14 @@ public struct StylePickerView: View {
 }
 
 #Preview("Pick a style") {
-    StylePickerView().environment(\.settingsStore, MockSettingsStore())
+    StylePickerView().environment(\.settingsStore, MockSettingsStore()).store(.inMemory())
 }
 
 #Preview("Pick a style, dark") {
-    StylePickerView().environment(\.settingsStore, MockSettingsStore()).preferredColorScheme(.dark)
+    StylePickerView().environment(\.settingsStore, MockSettingsStore()).store(.inMemory()).preferredColorScheme(.dark)
 }
 
 #Preview("Pick a style, AX5") {
-    StylePickerView().environment(\.settingsStore, MockSettingsStore()).dynamicTypeSize(.accessibility5)
+    StylePickerView().environment(\.settingsStore, MockSettingsStore()).store(.inMemory()).dynamicTypeSize(
+        .accessibility5)
 }

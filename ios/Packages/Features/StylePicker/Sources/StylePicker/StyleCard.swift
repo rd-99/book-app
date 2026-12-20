@@ -32,6 +32,7 @@ struct StyleCard: View {
                                 .padding(Spacing.medium)
                         }
                     }
+                    .accessibilityHidden(true)
                 Text(style.name)
                     .font(.headline)
                     .foregroundStyle(Color.primary)
@@ -40,17 +41,20 @@ struct StyleCard: View {
         }
         .buttonStyle(.plain)
         .animation(.snappy, value: isSelected)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(style.name)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default, select)
+        .accessibilityValue(style.description ?? "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder private var picture: some View {
         if let preview = Fixtures.stylePreviews[style.id] {
             LoadedImage(url: preview, description: style.name)
         } else {
+            // Nothing has been drawn to show for one of the reader's own.
             Rectangle().fill(.fill.quaternary)
+                .overlay {
+                    Image(systemName: "paintbrush.pointed").font(.largeTitle).foregroundStyle(.secondary)
+                }
         }
     }
 }

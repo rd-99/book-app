@@ -41,7 +41,7 @@ public struct SwiftDataStore: LocalStore {
         }
     }
 
-    private static let schema = Schema([CachedBook.self, SavedMoment.self, SavedImage.self])
+    private static let schema = Schema([CachedBook.self, CachedStyle.self, SavedMoment.self, SavedImage.self])
 
     public func books() async throws -> [LibraryBook] { try await writer.value.books() }
 
@@ -50,6 +50,14 @@ public struct SwiftDataStore: LocalStore {
     }
 
     public func save(_ book: LibraryBook) async throws { try await writer.value.save(book) }
+
+    public func customStyles() async throws -> [ArtStyle] { try await writer.value.customStyles() }
+
+    public func replaceCustomStyles(with styles: [ArtStyle]) async throws {
+        try await writer.value.replaceCustomStyles(with: styles)
+    }
+
+    public func save(_ style: ArtStyle) async throws { try await writer.value.save(style) }
 
     public func save(_ render: Render, at place: Place) async throws {
         try await writer.value.save(render, at: place)
