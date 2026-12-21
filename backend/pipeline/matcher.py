@@ -490,6 +490,10 @@ class Matcher:
         """The books in memory, least recently used first."""
         return tuple(self._books)
 
+    def forget(self, book_id: str) -> None:
+        """Drop a book from memory, because it was deleted."""
+        self._books.pop(book_id, None)
+
     async def index(self, session: AsyncSession, book_id: str) -> BookIndex:
         async with self._loading:  # one load at a time, so a book is never loaded twice
             if book_id not in self._books:

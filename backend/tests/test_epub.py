@@ -6,10 +6,19 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.epub import EpubError, ParsedBook, parse_epub
+from pipeline.epub import EncryptedEpubError, EpubError, ParsedBook, parse_epub
 from pipeline.epub import package as package_module
 from pipeline.normalize import normalize
-from tests.epub_builder import Doc, build_epub, chapter, paragraphs, words
+from tests.epub_builder import (
+    AES,
+    FONT_OBFUSCATION,
+    Doc,
+    build_epub,
+    chapter,
+    encryption_xml,
+    paragraphs,
+    words,
+)
 
 
 def three_chapters(**kwargs: object) -> bytes:
@@ -592,3 +601,26 @@ def test_oversized_entries_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(package_module, "MAX_ENTRY_BYTES", 2_000)
     with pytest.raises(EpubError, match="too large"):
         parse_epub(three_chapters())
+
+
+# Copy protection (PRODUCT.md §12 "Ingestion": encrypted files are refused before parsing)
+
+
+def test_a_book_whose_text_is_encrypted_is_refused() -> None:
+    # As DRM schemes leave it: the package readable, the chapters not.
+    protected = encryption_xml({"OEBPS/ch2.xhtml": AES})
+    with pytest.raises(EncryptedEpubError, match="the book's text is encrypted"):
+        parse_epub(three_chapters(extra_files={"META-INF/encryption.xml": protected}))
+
+
+def test_obfuscated_fonts_and_encrypted_pictures_leave_the_text_readable() -> None:
+    files = {
+        "OEBPS/fonts/serif.otf": b"scrambled",
+        "OEBPS/cover.jpg": b"encrypted",
+        "META-INF/encryption.xml": encryption_xml(
+            {"OEBPS/fonts/serif.otf": FONT_OBFUSCATION, "OEBPS/cover.jpg": AES}
+        ),
+    }
+    book = parse_epub(three_chapters(extra_files=files))
+    assert book.report.ok
+    assert titles(book) == ["Chapter 1", "Chapter 2", "Chapter 3"]

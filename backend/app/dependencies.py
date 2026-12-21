@@ -35,6 +35,11 @@ def get_images(request: Request) -> Storage:
     return request.app.state.images
 
 
+def get_epubs(request: Request) -> Storage:
+    """The private bucket, where readers' own EPUBs are kept."""
+    return request.app.state.epubs
+
+
 def get_matcher(request: Request) -> Matcher:
     """The process's matcher, holding the books it has matched against in memory."""
     return request.app.state.matcher
@@ -50,5 +55,6 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 ModelsDep = Annotated[ModelRouter, Depends(get_models)]
 ImagesDep = Annotated[Storage, Depends(get_images)]
+EpubsDep = Annotated[Storage, Depends(get_epubs)]
 MatcherDep = Annotated[Matcher, Depends(get_matcher)]
 ReaderDep = Annotated[str, Depends(get_reader)]

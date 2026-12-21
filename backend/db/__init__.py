@@ -1,7 +1,7 @@
 """Postgres access shared by the API, the workers and the pipeline (PRODUCT.md §12)."""
 
 from db.base import Base
-from db.catalog import Book, BookStatus, Chapter, PageMap, Paragraph
+from db.catalog import Book, BookStatus, Chapter, Ownership, PageMap, Paragraph
 from db.engine import create_engine, create_session_factory, ping
 from db.library import LOCAL_READER_ID, User, UserBook
 from db.model_calls import ModelCall, Step
@@ -18,6 +18,7 @@ __all__ = [
     "Chapter",
     "LiveActivityToken",
     "ModelCall",
+    "Ownership",
     "PageMap",
     "Paragraph",
     "PositionInput",

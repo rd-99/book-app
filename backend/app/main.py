@@ -53,11 +53,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.models = build_router(settings)
     app.state.images = build_storage(settings, Bucket.IMAGES)
+    app.state.epubs = build_storage(settings, Bucket.PRIVATE)
     # One matcher per process: each book's index is loaded on first use and kept (§12).
     app.state.matcher = Matcher(settings.match_thresholds, max_books=settings.match_max_books)
     app.include_router(routers.health.router)
     app.include_router(routers.catalog.router)
     app.include_router(routers.library.router)
+    app.include_router(routers.imports.router)
     app.include_router(routers.locate.router)
     app.include_router(routers.renders.router)
     app.include_router(routers.push.router)

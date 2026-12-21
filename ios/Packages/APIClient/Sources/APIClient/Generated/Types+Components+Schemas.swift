@@ -84,6 +84,12 @@ extension Components {
                 case chapters
             }
         }
+        /// - Remark: Generated from `#/components/schemas/BookStatus`.
+        internal enum BookStatus: String, Codable, Hashable, Sendable, CaseIterable {
+            case processing = "processing"
+            case ready = "ready"
+            case failed = "failed"
+        }
         /// - Remark: Generated from `#/components/schemas/BookSummaryOut`.
         internal struct BookSummaryOut: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/BookSummaryOut/id`.
@@ -270,6 +276,65 @@ extension Components {
                 self.status = status
             }
             internal enum CodingKeys: String, CodingKey {
+                case status
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ImportRefusal`.
+        internal enum ImportRefusal: String, Codable, Hashable, Sendable, CaseIterable {
+            case notEpub = "not_epub"
+            case tooLarge = "too_large"
+            case encrypted = "encrypted"
+            case unreadable = "unreadable"
+        }
+        /// - Remark: Generated from `#/components/schemas/ImportRefusedOut`.
+        internal struct ImportRefusedOut: Codable, Hashable, Sendable {
+            /// not_epub: not an EPUB file, or one too damaged to open. too_large: over the size limit. encrypted: copy-protected (DRM). unreadable: an EPUB, but no story with chapters was found in it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ImportRefusedOut/reason`.
+            internal var reason: Components.Schemas.ImportRefusal
+            /// The same, as one plain sentence
+            ///
+            /// - Remark: Generated from `#/components/schemas/ImportRefusedOut/detail`.
+            internal var detail: Swift.String
+            /// Creates a new `ImportRefusedOut`.
+            ///
+            /// - Parameters:
+            ///   - reason: not_epub: not an EPUB file, or one too damaged to open. too_large: over the size limit. encrypted: copy-protected (DRM). unreadable: an EPUB, but no story with chapters was found in it.
+            ///   - detail: The same, as one plain sentence
+            internal init(
+                reason: Components.Schemas.ImportRefusal,
+                detail: Swift.String
+            ) {
+                self.reason = reason
+                self.detail = detail
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case reason
+                case detail
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ImportedBookOut`.
+        internal struct ImportedBookOut: Codable, Hashable, Sendable {
+            /// In the reader's library from now on
+            ///
+            /// - Remark: Generated from `#/components/schemas/ImportedBookOut/book_id`.
+            internal var bookId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ImportedBookOut/status`.
+            internal var status: Components.Schemas.BookStatus
+            /// Creates a new `ImportedBookOut`.
+            ///
+            /// - Parameters:
+            ///   - bookId: In the reader's library from now on
+            ///   - status:
+            internal init(
+                bookId: Swift.String,
+                status: Components.Schemas.BookStatus
+            ) {
+                self.bookId = bookId
+                self.status = status
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case bookId = "book_id"
                 case status
             }
         }

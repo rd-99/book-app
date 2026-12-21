@@ -3,6 +3,9 @@
 Chapter, paragraph and page IDs come from the parser (``c12``, ``c12.p034``) and are unique
 within a book, so every child table is keyed by ``(book_id, id)``. Text stays in Postgres: no
 API returns it (§12, licensing boundary).
+
+A book is public (on the shelf, for every reader) or private (imported by one reader, who alone
+can see it): §7 "Where books come from". ``pipeline.books`` decides who sees what.
 """
 
 from datetime import datetime
@@ -20,6 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -35,19 +39,65 @@ class BookStatus(StrEnum):
     FAILED = "failed"  # canon extraction failed
 
 
+class Ownership(StrEnum):
+    PUBLIC = "public"  # on the shelf: added by us from a public source, seen by every reader
+    PRIVATE = "private"  # imported by one reader (``owner_id``), who alone can see it
+
+
+_PUBLIC = text("ownership = 'public'")
+_PRIVATE = text("ownership = 'private'")
+
+
 class Book(Base):
     __tablename__ = "books"
     __table_args__ = (
         # Object keys only: a host path would break the move to a bucket (§12).
         CheckConstraint("left(epub_key, 1) <> '/'", name="epub_key_is_relative"),
         CheckConstraint("word_count >= 0", name="word_count_not_negative"),
+        CheckConstraint(
+            "(ownership = 'private') = (owner_id IS NOT NULL)", name="private_has_owner"
+        ),
+        # Where a public book was downloaded from. A reader's own file has no such source.
+        CheckConstraint(
+            "ownership = 'public' OR (source_site IS NULL AND source_url IS NULL)",
+            name="source_is_public_only",
+        ),
+        # The shelf has one canonical EPUB per book (§7): a file, and an ISBN, at most once.
+        Index(
+            "uq_books_public_source_sha256", "source_sha256", unique=True, postgresql_where=_PUBLIC
+        ),
+        Index("uq_books_public_isbn", "isbn", unique=True, postgresql_where=_PUBLIC),
+        # A reader has one copy of a file. Two readers can each import the same one.
+        Index(
+            "uq_books_owner_source_sha256",
+            "owner_id",
+            "source_sha256",
+            unique=True,
+            postgresql_where=_PRIVATE,
+        ),
     )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)  # "bk_7f3k9q2m4x"
     title: Mapped[str] = mapped_column(Text)
     authors: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
-    # One canonical EPUB per book (§7), so an ISBN appears at most once. NULLs don't collide.
-    isbn: Mapped[str | None] = mapped_column(Text, unique=True)
+    ownership: Mapped[Ownership] = mapped_column(
+        Enum(
+            Ownership,
+            name="ownership",
+            native_enum=False,
+            create_constraint=True,
+            length=16,
+            values_callable=lambda kinds: [kind.value for kind in kinds],
+        )
+    )
+    # RESTRICT: deleting a reader must go through ``pipeline.imports.delete_import`` for each of
+    # their books, or the files would be left behind.
+    owner_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    source_site: Mapped[str | None] = mapped_column(Text)  # "Project Gutenberg"
+    source_url: Mapped[str | None] = mapped_column(Text)  # the exact file that was downloaded
+    isbn: Mapped[str | None] = mapped_column(Text)
     language: Mapped[str | None] = mapped_column(Text)
     page_source: Mapped[str | None] = mapped_column(Text)  # "2023 Hardcover"; None = no pages
     word_count: Mapped[int] = mapped_column(Integer)
@@ -61,8 +111,8 @@ class Book(Base):
             values_callable=lambda kinds: [kind.value for kind in kinds],
         )
     )
-    # SHA-256 of the original file: the same file can't be added twice.
-    source_sha256: Mapped[str] = mapped_column(Text, unique=True)
+    source_sha256: Mapped[str] = mapped_column(Text)  # of the original file
+    # Named by that hash, so two readers who import the same file share one stored object.
     epub_key: Mapped[str] = mapped_column(Text)  # key in the private bucket
     normalization_version: Mapped[int] = mapped_column(Integer)  # pipeline.normalize rules
     parse_report: Mapped[dict[str, Any]] = mapped_column(JSONB)  # counts, labels, reasons

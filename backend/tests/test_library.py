@@ -61,11 +61,13 @@ async def test_search_finds_ready_books_by_title_or_author_ignoring_case(
     await db_session.execute(
         update(Book).where(Book.id == book_id).values(authors=["Quillon Marsh"])
     )
-    by_title = await lib.search_catalog(db_session, "tale of LIB")
-    by_author = await lib.search_catalog(db_session, "quillon")
+    by_title = await lib.search_catalog(db_session, LOCAL_READER_ID, "tale of LIB")
+    by_author = await lib.search_catalog(db_session, LOCAL_READER_ID, "quillon")
     assert [book.id for book in by_title] == [book_id]
     assert [book.id for book in by_author] == [book_id]
-    assert await lib.search_catalog(db_session, "Plain   Tale") == by_title  # spaces collapsed
+    assert (
+        await lib.search_catalog(db_session, LOCAL_READER_ID, "Plain   Tale") == by_title
+    )  # spaces collapsed
 
 
 async def test_a_book_still_processing_never_shows_up_in_search(
@@ -73,22 +75,22 @@ async def test_a_book_still_processing_never_shows_up_in_search(
 ) -> None:
     for status in (BookStatus.PROCESSING, BookStatus.FAILED):
         await db_session.execute(update(Book).where(Book.id == book_id).values(status=status))
-        assert await lib.search_catalog(db_session, "Plain Tale") == []
+        assert await lib.search_catalog(db_session, LOCAL_READER_ID, "Plain Tale") == []
         with pytest.raises(UnknownBookError):
-            await lib.book_details(db_session, book_id)
+            await lib.book_details(db_session, LOCAL_READER_ID, book_id)
 
 
 async def test_search_takes_percent_and_underscore_literally(
     db_session: AsyncSession, book_id: str
 ) -> None:
-    assert await lib.search_catalog(db_session, "%") == []
-    assert await lib.search_catalog(db_session, "Plain_Tale") == []
+    assert await lib.search_catalog(db_session, LOCAL_READER_ID, "%") == []
+    assert await lib.search_catalog(db_session, LOCAL_READER_ID, "Plain_Tale") == []
 
 
 async def test_details_list_the_chapters_in_reading_order(
     db_session: AsyncSession, book_id: str
 ) -> None:
-    details = await lib.book_details(db_session, book_id)
+    details = await lib.book_details(db_session, LOCAL_READER_ID, book_id)
     assert details.book.title == "Plain Tale of Libraries"
     assert [(c.id, c.order, c.title) for c in details.chapters] == [
         ("c1", 1, "Chapter 1"),

@@ -20,11 +20,11 @@ from typing import Any
 from sqlalchemy import CursorResult, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from db import Book, BookStatus, Chapter, PageMap, PositionInput, PositionRequest
+from db import Chapter, PageMap, PositionInput, PositionRequest
 from db.ids import new_id
+from pipeline.books import UnknownBookError, visible_book
 from pipeline.epub.labels import parse_number
 from pipeline.matcher import BookNotFoundError, Candidate, Confidence, Matcher, MatchInput
-from pipeline.render import UnknownBookError
 
 logger = logging.getLogger(__name__)
 
@@ -193,15 +193,16 @@ def _stored(seq: int, candidate: Candidate | None = None) -> dict[str, Any]:
     }
 
 
-async def locate(session: AsyncSession, matcher: Matcher, book_id: str, where: Where) -> Located:
-    """Where the reader is, as places to confirm. Stores the request and commits.
+async def locate(
+    session: AsyncSession, matcher: Matcher, reader: str, book_id: str, where: Where
+) -> Located:
+    """Where the reader is in a book they can see, as places to confirm. Stores the request and
+    commits.
 
     Raises ``UnknownBookError``, ``NoPageListError``, ``UnknownPageError`` or
     ``UnknownChapterError``; nothing is stored then.
     """
-    book = await session.get(Book, book_id)
-    if book is None or book.status is not BookStatus.READY:
-        raise UnknownBookError(book_id)
+    book = await visible_book(session, reader, book_id)
     chapters = list(
         await session.scalars(
             select(Chapter).where(Chapter.book_id == book_id).order_by(Chapter.first_seq)

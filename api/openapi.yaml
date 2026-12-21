@@ -43,7 +43,9 @@ paths:
       tags:
       - catalog
       summary: Search Catalog
-      description: Find books to read by title or author. Lists only books that are ready.
+      description: 'Find books to read by title or author, on the shelf and among the reader''s own imports.
+
+        Lists only books that are ready.'
       operationId: searchCatalog
       parameters:
       - name: q
@@ -90,6 +92,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BookOut'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - import
+      summary: Delete Book
+      description: 'Delete one of the reader''s imports, with its file, its images and everything else
+        made
+
+        from it. A book on the shelf can''t be deleted: that''s a 404, like any book that isn''t one
+
+        of the reader''s imports.'
+      operationId: deleteBook
+      parameters:
+      - name: book_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Book Id
+      responses:
+        '204':
+          description: Successful Response
         '404':
           content:
             application/json:
@@ -197,6 +232,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/books:
+    post:
+      tags:
+      - import
+      summary: Import Book
+      description: 'Import the reader''s own EPUB. The book is theirs alone, and in their library once
+        this
+
+        returns: 201 with the new book, or 200 with the one this file already is.'
+      operationId: importBook
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The EPUB file
+              type: object
+              required:
+              - file
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportedBookOut'
+        '200':
+          description: The reader had already imported this file, or it's a book on the shelf, which is
+            now in their library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportedBookOut'
+        '422':
+          description: Refused. Nothing of the file is kept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportRefusedOut'
   /v1/books/{book_id}/locate:
     post:
       tags:
@@ -452,6 +530,13 @@ components:
       - word_count
       - chapters
       title: BookOut
+    BookStatus:
+      type: string
+      enum:
+      - processing
+      - ready
+      - failed
+      title: BookStatus
     BookSummaryOut:
       properties:
         id:
@@ -579,6 +664,43 @@ components:
       required:
       - status
       title: Health
+    ImportRefusal:
+      type: string
+      enum:
+      - not_epub
+      - too_large
+      - encrypted
+      - unreadable
+      title: ImportRefusal
+    ImportRefusedOut:
+      properties:
+        reason:
+          $ref: '#/components/schemas/ImportRefusal'
+          description: 'not_epub: not an EPUB file, or one too damaged to open. too_large: over the size
+            limit. encrypted: copy-protected (DRM). unreadable: an EPUB, but no story with chapters was
+            found in it.'
+        detail:
+          type: string
+          title: Detail
+          description: The same, as one plain sentence
+      type: object
+      required:
+      - reason
+      - detail
+      title: ImportRefusedOut
+    ImportedBookOut:
+      properties:
+        book_id:
+          type: string
+          title: Book Id
+          description: In the reader's library from now on
+        status:
+          $ref: '#/components/schemas/BookStatus'
+      type: object
+      required:
+      - book_id
+      - status
+      title: ImportedBookOut
     LibraryBookOut:
       properties:
         book:

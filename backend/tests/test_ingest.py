@@ -1,6 +1,7 @@
 """`ingest_epub`: store, parse and write a book in one transaction (PRODUCT.md §7, §12)."""
 
 import hashlib
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import pipeline.ingest
 from adapters.storage import Bucket, LocalStorage
-from db import Book, BookStatus, Chapter, PageMap, Paragraph
+from db import Book, BookStatus, Chapter, Ownership, PageMap, Paragraph
 from pipeline.epub import parse_epub
 from pipeline.ingest import IngestRefusedError, epub_key, ingest_epub
 from pipeline.normalize import NORMALIZATION_VERSION
@@ -22,13 +23,14 @@ pytestmark = pytest.mark.anyio
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def book_epub(
+def book_epub(  # noqa: PLR0913
     tag: str = "a",
     *,
     chapters: int = 3,
     title: str | None = "A Test Book",
     isbn: str | None = None,
     pages: bool = False,
+    extra_files: Mapping[str, str | bytes] | None = None,
 ) -> bytes:
     """A small valid book: 10 paragraphs of 40 words per chapter. ``tag`` makes the file unique."""
     docs = []
@@ -42,6 +44,7 @@ def book_epub(
         title=title,
         identifiers=[("ISBN", isbn)] if isbn else [],
         page_list=[(str(i), f"ch{i}.xhtml#pg{i}") for i in range(1, chapters + 1)] if pages else (),
+        extra_files=extra_files,
     )
 
 
@@ -128,6 +131,7 @@ async def test_the_database_rejects_an_absolute_epub_key(db_session: AsyncSessio
         Book(
             id="bk_absolute",
             title="T",
+            ownership=Ownership.PUBLIC,
             word_count=0,
             status=BookStatus.PROCESSING,
             source_sha256="0" * 64,

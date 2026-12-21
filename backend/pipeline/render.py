@@ -6,6 +6,9 @@ there (a cache hit, or the same render still in the queue) or queues a new one. 
 
 No accounts yet (RUT-11 is deferred), so any position in the book is accepted. Spoiler safety
 doesn't depend on that: the text window never reads past the requested position (§8).
+
+``request_render`` and ``regenerate`` draw for whoever calls them, the CLI included. The API
+checks first that its reader can see the book (``pipeline.books``, ``visible_render``).
 """
 
 import hashlib
@@ -35,17 +38,14 @@ from adapters.storage import Storage
 from adapters.types import total_usage
 from db import Book, BookStatus, ModelCall, Paragraph, Render, RenderStatus, Step, Style
 from db.ids import new_id
+from pipeline.books import UnknownBookError, visible_to
 from pipeline.prompt_writer import PROMPT_ID, PROMPT_VERSION, ScenePrompt, write_prompt
 from pipeline.window import WINDOW_VERSION, CutoffNotFoundError, TextWindow, load_window
 
 logger = logging.getLogger(__name__)
 
 MAX_TWEAK_LENGTH = 200
-_EXTENSIONS = {"image/png": "png", "image/webp": "webp", "image/jpeg": "jpg"}
-
-
-class UnknownBookError(LookupError):
-    """No ready book has this ID."""
+IMAGE_EXTENSIONS = {"image/png": "png", "image/webp": "webp", "image/jpeg": "jpg"}
 
 
 class UnknownStyleError(LookupError):
@@ -107,7 +107,7 @@ class RenderInputs:
 def image_key(key: str, media_type: str) -> str:
     """Where the image lives in the images bucket: unguessable, one file per render key."""
     try:
-        extension = _EXTENSIONS[media_type]
+        extension = IMAGE_EXTENSIONS[media_type]
     except KeyError:
         msg = f"unsupported image type {media_type!r}"
         raise ValueError(msg) from None
@@ -176,6 +176,19 @@ async def request_render(session: AsyncSession, router: ModelRouter, moment: Mom
     if render is None:  # inserted above, or already there
         msg = f"render {key} vanished after insert"
         raise RuntimeError(msg)
+    return render
+
+
+async def visible_render(session: AsyncSession, reader: str, render_id: str) -> Render:
+    """A render of a book ``reader`` can see. Raises ``UnknownRenderError``."""
+    render = await session.scalar(
+        select(Render)
+        .join(Book, Book.id == Render.book_id)
+        .where(Render.id == render_id, visible_to(reader))
+        .execution_options(populate_existing=True)
+    )
+    if render is None:
+        raise UnknownRenderError(render_id)
     return render
 
 

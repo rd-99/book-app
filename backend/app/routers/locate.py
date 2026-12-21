@@ -4,7 +4,8 @@ The reader says where they are; the answer is the place to confirm, or two or th
 from. A place is a position, a label, its chapter and its page: never book text (§12 licensing
 boundary). Locating doesn't move the reader's progress; confirming a place does.
 
-No accounts yet (RUT-11 is deferred), so this route is open and requests aren't tied to a reader.
+A reader can locate in the public shelf's books and in their own imports. A stored request
+isn't tied to its reader yet.
 """
 
 from typing import Self
@@ -13,7 +14,7 @@ from fastapi import APIRouter, status
 from fastapi.exceptions import HTTPException, RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.dependencies import MatcherDep, SessionDep
+from app.dependencies import MatcherDep, ReaderDep, SessionDep
 from app.routers.errors import NOT_FOUND
 from db import PositionInput
 from pipeline.locate import (
@@ -108,7 +109,7 @@ def _invalid(field: str, message: str, value: object) -> RequestValidationError:
 
 @router.post("/books/{book_id}/locate", responses=NOT_FOUND)
 async def locate_position(
-    book_id: str, body: LocateRequest, session: SessionDep, matcher: MatcherDep
+    book_id: str, body: LocateRequest, session: SessionDep, matcher: MatcherDep, reader: ReaderDep
 ) -> LocateOut:
     """Find where the reader is in the book, from text off the page, a typed phrase, a page
     number, or a chapter and how far into it. Doesn't move their progress."""
@@ -120,7 +121,7 @@ async def locate_position(
         point=body.point,
     )
     try:
-        located = await locate(session, matcher, book_id, where)
+        located = await locate(session, matcher, reader, book_id, where)
     except UnknownBookError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "book not found") from None
     except NoPageListError:

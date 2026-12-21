@@ -3,33 +3,65 @@
 Store the original EPUB, parse it, and write the Book, Chapter, Paragraph and PageMap rows and
 the book's shingle index (for the matcher, §7 "Resolving a position") in one transaction. On the
 simple path (§8) there's no canon to wait for, so a book is ``ready`` as soon as its rows commit.
+
+A book goes on the public shelf (``bookapp ingest add``) or is one reader's own
+(``pipeline.imports``): §7 "Where books come from".
 """
 
 import asyncio
 import dataclasses
 import hashlib
 from dataclasses import dataclass
+from enum import StrEnum
 
-from sqlalchemy import ColumnElement, insert, select
+from sqlalchemy import ColumnElement, and_, insert, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.storage import Bucket, Storage
-from db import Book, BookStatus, Chapter, PageMap, Paragraph, ShingleIndex
+from db import Book, BookStatus, Chapter, Ownership, PageMap, Paragraph, ShingleIndex, UserBook
 from db.ids import new_id
-from pipeline.epub import EpubError, ParsedBook, ParseReport, parse_epub
+from pipeline.epub import (
+    EncryptedEpubError,
+    EpubError,
+    EpubTooLargeError,
+    ParsedBook,
+    ParseReport,
+    parse_epub,
+)
 from pipeline.normalize import NORMALIZATION_VERSION
 from pipeline.shingles import SHINGLE_SIZE, book_words, build_shingles
 
 EPUB_CONTENT_TYPE = "application/epub+zip"
+# The unique indexes that keep a file from being added twice: on the shelf, and by one reader.
+_SAME_FILE = ("uq_books_public_source_sha256", "uq_books_owner_source_sha256")
+
+
+class Refusal(StrEnum):
+    """Why a file wasn't added. A reader who imports one is told which (§7)."""
+
+    NOT_EPUB = "not_epub"  # not a zip, or a zip that isn't an EPUB, or one too damaged to read
+    TOO_LARGE = "too_large"
+    ENCRYPTED = "encrypted"  # copy-protected (DRM)
+    UNREADABLE = "unreadable"  # an EPUB, but the parser's self-check found no story in it
+    DUPLICATE = "duplicate"  # already there. Only the shelf refuses these.
 
 
 class IngestRefusedError(Exception):
     """The book was not added, and nothing was written. ``report`` is set when it was parsed."""
 
-    def __init__(self, message: str, *, report: ParseReport | None = None) -> None:
+    def __init__(self, message: str, reason: Refusal, *, report: ParseReport | None = None) -> None:
         super().__init__(message)
+        self.reason = reason
         self.report = report
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    """Where a public book's file was downloaded from."""
+
+    site: str | None = None  # "Project Gutenberg"
+    url: str | None = None  # the exact file
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,29 +88,47 @@ async def ingest_epub(
     *,
     session: AsyncSession,
     storage: Storage,
+    owner: str | None = None,
+    source: Source | None = None,
 ) -> IngestResult:
-    """Add the EPUB in ``data`` to the catalog and commit. Raises ``IngestRefusedError``."""
+    """Add the EPUB in ``data`` and commit: to the public shelf, or with ``owner`` as that
+    reader's own book, in their library. Raises ``IngestRefusedError``.
+
+    The same file twice is refused, on the shelf or for one owner. On the shelf so is a second
+    file with the same ISBN (§12 "What ingestion checks")."""
     if storage.bucket is not Bucket.PRIVATE:
         msg = "original EPUBs go in the private bucket"
         raise ValueError(msg)
+    if owner is not None and source is not None:
+        msg = "only a public book has a source"
+        raise ValueError(msg)
 
     sha256 = hashlib.sha256(data).hexdigest()
-    if existing := await _find(session, Book.source_sha256 == sha256):
+    theirs = _public() if owner is None else _owned_by(owner)
+    if existing := await _find(session, theirs, Book.source_sha256 == sha256):
         msg = f"this file is already in the catalog as {_describe(existing)}"
-        raise IngestRefusedError(msg)
+        raise IngestRefusedError(msg, Refusal.DUPLICATE)
 
     try:
         parsed = await asyncio.to_thread(parse_epub, data)  # CPU-bound: keep the loop free
+    except EncryptedEpubError as error:
+        raise IngestRefusedError(str(error), Refusal.ENCRYPTED) from error
+    except EpubTooLargeError as error:
+        raise IngestRefusedError(str(error), Refusal.TOO_LARGE) from error
     except EpubError as error:
         msg = f"not a readable EPUB: {error}"
-        raise IngestRefusedError(msg) from error
+        raise IngestRefusedError(msg, Refusal.NOT_EPUB) from error
     title = _check(parsed)
-    if parsed.isbn and (existing := await _find(session, Book.isbn == parsed.isbn)):
+    if (
+        owner is None
+        and parsed.isbn
+        and (existing := await _find(session, _public(), Book.isbn == parsed.isbn))
+    ):
         msg = (
             f"ISBN {parsed.isbn} is already in the catalog as {_describe(existing)}; "
             "replacing a book's EPUB isn't supported yet"
         )
-        raise IngestRefusedError(msg, report=parsed.report)
+        raise IngestRefusedError(msg, Refusal.DUPLICATE, report=parsed.report)
 
     key = epub_key(sha256)
     stored_now = not await storage.exists(key)
@@ -88,6 +138,10 @@ async def ingest_epub(
         id=new_book_id(),
         title=title,
         authors=list(parsed.authors),
+        ownership=Ownership.PUBLIC if owner is None else Ownership.PRIVATE,
+        owner_id=owner,
+        source_site=source.site if source else None,
+        source_url=source.url if source else None,
         isbn=parsed.isbn,
         language=parsed.language,
         page_source=parsed.page_source,
@@ -106,11 +160,11 @@ async def ingest_epub(
         await session.rollback()
         conflict = _conflict(error)
         # The same file committed by another run shares our key: leave its EPUB in place.
-        if stored_now and conflict != "uq_books_source_sha256":
+        if stored_now and conflict not in _SAME_FILE:
             await storage.delete(key)
         if conflict:
             msg = "this file or its ISBN was added to the catalog while this run was in progress"
-            raise IngestRefusedError(msg, report=parsed.report) from error
+            raise IngestRefusedError(msg, Refusal.DUPLICATE, report=parsed.report) from error
         raise
     return IngestResult(
         book_id=book.id,
@@ -127,15 +181,23 @@ def _check(parsed: ParsedBook) -> str:
     report = parsed.report
     if not report.ok:
         msg = "the parser self-check failed: " + "; ".join(report.problems)
-        raise IngestRefusedError(msg, report=report)
+        raise IngestRefusedError(msg, Refusal.UNREADABLE, report=report)
     if not parsed.title:
         msg = "the EPUB has no title (dc:title)"
-        raise IngestRefusedError(msg, report=report)
+        raise IngestRefusedError(msg, Refusal.UNREADABLE, report=report)
     return parsed.title
 
 
-async def _find(session: AsyncSession, condition: ColumnElement[bool]) -> Book | None:
-    return (await session.execute(select(Book).where(condition))).scalar_one_or_none()
+def _public() -> ColumnElement[bool]:
+    return Book.ownership == Ownership.PUBLIC
+
+
+def _owned_by(owner: str) -> ColumnElement[bool]:
+    return and_(Book.ownership == Ownership.PRIVATE, Book.owner_id == owner)
+
+
+async def _find(session: AsyncSession, *conditions: ColumnElement[bool]) -> Book | None:
+    return (await session.execute(select(Book).where(*conditions))).scalar_one_or_none()
 
 
 def _describe(book: Book) -> str:
@@ -145,7 +207,7 @@ def _describe(book: Book) -> str:
 def _conflict(error: BaseException) -> str | None:
     """The unique constraint a concurrent run won, if that's what ``error`` is."""
     if isinstance(error, IntegrityError):
-        for name in ("uq_books_source_sha256", "uq_books_isbn"):
+        for name in (*_SAME_FILE, "uq_books_public_isbn"):
             if name in str(error.orig):
                 return name
     return None
@@ -162,6 +224,8 @@ async def _write(
     session.add(book)
     await session.flush()
     book_id = book.id
+    if book.owner_id is not None:  # a reader's own book starts out in their library
+        session.add(UserBook(user_id=book.owner_id, book_id=book_id))
     # Bulk inserts: one executemany per table, not one ORM object per paragraph.
     await session.execute(
         insert(Chapter),
