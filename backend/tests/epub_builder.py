@@ -2,7 +2,7 @@
 
 import io
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from urllib.parse import quote
 
@@ -61,7 +61,9 @@ def build_epub(  # noqa: PLR0913
     extra_metadata: str = "",
     guide: Sequence[tuple[str, str]] = (),
     landmarks: Sequence[tuple[str, str]] = (),
+    extra_files: Mapping[str, str | bytes] | None = None,
 ) -> bytes:
+    """``extra_files`` are added as they are, by their path in the archive."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as epub:
         epub.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
@@ -77,7 +79,28 @@ def build_epub(  # noqa: PLR0913
             "OEBPS/content.opf",
             _opf(docs, version, title, creators, identifiers, extra_metadata, guide),
         )
+        for name, content in (extra_files or {}).items():
+            epub.writestr(name, content)
     return buffer.getvalue()
+
+
+AES = "http://www.w3.org/2001/04/xmlenc#aes128-cbc"  # what DRM schemes encrypt content with
+FONT_OBFUSCATION = "http://www.idpf.org/2008/embedding"
+
+
+def encryption_xml(encrypted: Mapping[str, str]) -> str:
+    """``META-INF/encryption.xml`` for entries of the archive, each with its algorithm."""
+    entries = "".join(
+        f'<enc:EncryptedData><enc:EncryptionMethod Algorithm="{algorithm}"/>'
+        f'<enc:CipherData><enc:CipherReference URI="{quote(path)}"/></enc:CipherData>'
+        "</enc:EncryptedData>"
+        for path, algorithm in encrypted.items()
+    )
+    return (
+        '<?xml version="1.0"?>'
+        '<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" '
+        f'xmlns:enc="http://www.w3.org/2001/04/xmlenc#">{entries}</encryption>'
+    )
 
 
 def _opf(  # noqa: PLR0913, PLR0917

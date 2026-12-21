@@ -21,7 +21,8 @@ internal protocol APIProtocol: Sendable {
     func getReadiness(_ input: Operations.GetReadiness.Input) async throws -> Operations.GetReadiness.Output
     /// Search Catalog
     ///
-    /// Find books to read by title or author. Lists only books that are ready.
+    /// Find books to read by title or author, on the shelf and among the reader's own imports.
+    /// Lists only books that are ready.
     ///
     /// - Remark: HTTP `GET /v1/catalog`.
     /// - Remark: Generated from `#/paths//v1/catalog/get(searchCatalog)`.
@@ -33,6 +34,15 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/books/{book_id}`.
     /// - Remark: Generated from `#/paths//v1/books/{book_id}/get(getBook)`.
     func getBook(_ input: Operations.GetBook.Input) async throws -> Operations.GetBook.Output
+    /// Delete Book
+    ///
+    /// Delete one of the reader's imports, with its file, its images and everything else made
+    /// from it. A book on the shelf can't be deleted: that's a 404, like any book that isn't one
+    /// of the reader's imports.
+    ///
+    /// - Remark: HTTP `DELETE /v1/books/{book_id}`.
+    /// - Remark: Generated from `#/paths//v1/books/{book_id}/delete(deleteBook)`.
+    func deleteBook(_ input: Operations.DeleteBook.Input) async throws -> Operations.DeleteBook.Output
     /// List Library
     ///
     /// The reader's books and how far they've got in each.
@@ -56,6 +66,14 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /v1/library/{book_id}`.
     /// - Remark: Generated from `#/paths//v1/library/{book_id}/patch(updateLibraryBook)`.
     func updateLibraryBook(_ input: Operations.UpdateLibraryBook.Input) async throws -> Operations.UpdateLibraryBook.Output
+    /// Import Book
+    ///
+    /// Import the reader's own EPUB. The book is theirs alone, and in their library once this
+    /// returns: 201 with the new book, or 200 with the one this file already is.
+    ///
+    /// - Remark: HTTP `POST /v1/books`.
+    /// - Remark: Generated from `#/paths//v1/books/post(importBook)`.
+    func importBook(_ input: Operations.ImportBook.Input) async throws -> Operations.ImportBook.Output
     /// Locate Position
     ///
     /// Find where the reader is in the book, from text off the page, a typed phrase, a page
@@ -124,7 +142,8 @@ extension APIProtocol {
     }
     /// Search Catalog
     ///
-    /// Find books to read by title or author. Lists only books that are ready.
+    /// Find books to read by title or author, on the shelf and among the reader's own imports.
+    /// Lists only books that are ready.
     ///
     /// - Remark: HTTP `GET /v1/catalog`.
     /// - Remark: Generated from `#/paths//v1/catalog/get(searchCatalog)`.
@@ -148,6 +167,23 @@ extension APIProtocol {
         headers: Operations.GetBook.Input.Headers = .init()
     ) async throws -> Operations.GetBook.Output {
         try await getBook(Operations.GetBook.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Delete Book
+    ///
+    /// Delete one of the reader's imports, with its file, its images and everything else made
+    /// from it. A book on the shelf can't be deleted: that's a 404, like any book that isn't one
+    /// of the reader's imports.
+    ///
+    /// - Remark: HTTP `DELETE /v1/books/{book_id}`.
+    /// - Remark: Generated from `#/paths//v1/books/{book_id}/delete(deleteBook)`.
+    internal func deleteBook(
+        path: Operations.DeleteBook.Input.Path,
+        headers: Operations.DeleteBook.Input.Headers = .init()
+    ) async throws -> Operations.DeleteBook.Output {
+        try await deleteBook(Operations.DeleteBook.Input(
             path: path,
             headers: headers
         ))
@@ -191,6 +227,22 @@ extension APIProtocol {
     ) async throws -> Operations.UpdateLibraryBook.Output {
         try await updateLibraryBook(Operations.UpdateLibraryBook.Input(
             path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Import Book
+    ///
+    /// Import the reader's own EPUB. The book is theirs alone, and in their library once this
+    /// returns: 201 with the new book, or 200 with the one this file already is.
+    ///
+    /// - Remark: HTTP `POST /v1/books`.
+    /// - Remark: Generated from `#/paths//v1/books/post(importBook)`.
+    internal func importBook(
+        headers: Operations.ImportBook.Input.Headers = .init(),
+        body: Operations.ImportBook.Input.Body
+    ) async throws -> Operations.ImportBook.Output {
+        try await importBook(Operations.ImportBook.Input(
             headers: headers,
             body: body
         ))

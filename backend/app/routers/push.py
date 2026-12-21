@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.dependencies import ReaderDep, SessionDep
 from app.routers.errors import NOT_FOUND
 from pipeline import push
-from pipeline.render import UnknownRenderError
+from pipeline.render import UnknownRenderError, visible_render
 
 router = APIRouter(prefix="/v1", tags=["push"])
 
@@ -48,9 +48,12 @@ async def save_push_token(body: PushTokenRequest, session: SessionDep, reader: R
 
 
 @router.post("/live-activity-tokens", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND)
-async def save_live_activity_token(body: LiveActivityTokenRequest, session: SessionDep) -> None:
+async def save_live_activity_token(
+    body: LiveActivityTokenRequest, session: SessionDep, reader: ReaderDep
+) -> None:
     """Update this Live Activity as the render is drawn. Ignored if the render is already over."""
     try:
+        await visible_render(session, reader, body.render_id)
         await push.save_live_activity_token(session, body.render_id, body.token)
     except UnknownRenderError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "render not found") from None

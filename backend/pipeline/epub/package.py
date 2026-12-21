@@ -8,6 +8,7 @@ import codecs
 import posixpath
 import re
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from html.entities import html5
 from io import BytesIO
@@ -18,7 +19,7 @@ from urllib.parse import unquote
 
 from lxml import etree
 
-from pipeline.epub.errors import EpubError
+from pipeline.epub.errors import EncryptedEpubError, EpubError, EpubTooLargeError
 
 # Limits on what we read out of the archive (images are never read).
 MAX_ENTRY_BYTES = 32 * 1024 * 1024
@@ -30,6 +31,12 @@ DC_NS = "http://purl.org/dc/elements/1.1/"
 NCX_NS = "http://www.daisy.org/z3986/2005/ncx/"
 CONTAINER_NS = "urn:oasis:names:tc:opendocument:xmlns:container"
 OPS_NS = "http://www.idpf.org/2007/ops"
+XMLENC_NS = "http://www.w3.org/2001/04/xmlenc#"
+ENCRYPTION_PATH = "META-INF/encryption.xml"
+# Scrambled embedded fonts aren't DRM: the text is in the clear.
+FONT_OBFUSCATION = frozenset(
+    {"http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"}
+)
 EPUB_TYPE = f"{{{OPS_NS}}}type"
 
 XHTML_MEDIA_TYPES = frozenset({"application/xhtml+xml", "text/html"})
@@ -190,7 +197,7 @@ class Archive:
             raise EpubError(f"not a readable EPUB (zip) file: {error}") from error
         infos = self._zip.infolist()
         if len(infos) > MAX_ENTRIES:
-            raise EpubError(f"too many entries in the archive ({len(infos)})")
+            raise EpubTooLargeError(f"too many entries in the archive ({len(infos)})")
         self._names = {info.filename: info for info in infos}
         self._lower = {name.lower(): name for name in self._names}
         self._read_total = 0
@@ -218,17 +225,17 @@ class Archive:
             raise EpubError(f"missing file in the archive: {name}")
         info = self._names[stored]
         if info.file_size > MAX_ENTRY_BYTES:
-            raise EpubError(f"{name} is too large ({info.file_size} bytes)")
+            raise EpubTooLargeError(f"{name} is too large ({info.file_size} bytes)")
         try:
             with self._zip.open(info) as entry:
                 data = entry.read(MAX_ENTRY_BYTES + 1)
         except (zipfile.BadZipFile, OSError, NotImplementedError) as error:
             raise EpubError(f"can't read {name}: {error}") from error
         if len(data) > MAX_ENTRY_BYTES:
-            raise EpubError(f"{name} is too large")
+            raise EpubTooLargeError(f"{name} is too large")
         self._read_total += len(data)
         if self._read_total > MAX_TOTAL_BYTES:
-            raise EpubError("the archive's text is too large")
+            raise EpubTooLargeError("the archive's text is too large")
         return data
 
 
@@ -246,6 +253,8 @@ def read_package(archive: Archive) -> Package:
     if rootfile is None or not rootfile.get("full-path"):
         raise EpubError("META-INF/container.xml names no package (OPF) file")
     opf_path = unquote(rootfile.get("full-path", "")).lstrip("/")
+    encrypted = _encrypted_entries(archive)
+    _refuse_encrypted(archive, encrypted, [opf_path], "the package")
     opf = parse_xml(archive.read(opf_path), opf_path)
 
     manifest: dict[str, tuple[str, str, str]] = {}  # id -> (path, media type, properties)
@@ -271,6 +280,7 @@ def read_package(archive: Archive) -> Package:
         spine.append(SpineItem(path, itemref.get("linear", "yes").lower() != "no", media_type))
     if not spine:
         raise EpubError("the spine is empty")
+    _refuse_encrypted(archive, encrypted, [item.path for item in spine], "the book's text")
 
     toc: tuple[Link, ...] = ()
     page_list: tuple[Link, ...] = ()
@@ -300,6 +310,32 @@ def read_package(archive: Archive) -> Package:
         page_list=page_list,
         landmarks=tuple(landmarks),
     )
+
+
+def _encrypted_entries(archive: Archive) -> frozenset[str]:
+    """The archive's entries that ``META-INF/encryption.xml`` says are encrypted, by their stored
+    names. Obfuscated fonts don't count."""
+    if archive.resolve(ENCRYPTION_PATH) is None:
+        return frozenset()
+    root = parse_xml(archive.read(ENCRYPTION_PATH), ENCRYPTION_PATH)
+    entries = set()
+    for data in root.iter(f"{{{XMLENC_NS}}}EncryptedData"):
+        method = data.find(f"{{{XMLENC_NS}}}EncryptionMethod")
+        if method is not None and method.get("Algorithm") in FONT_OBFUSCATION:
+            continue
+        for reference in data.iter(f"{{{XMLENC_NS}}}CipherReference"):
+            # Relative to the archive's root, whatever folder the package is in.
+            stored = archive.resolve(unquote(reference.get("URI") or "").lstrip("/"))
+            if stored is not None:
+                entries.add(stored)
+    return frozenset(entries)
+
+
+def _refuse_encrypted(
+    archive: Archive, encrypted: frozenset[str], paths: Iterable[str], what: str
+) -> None:
+    if any(archive.resolve(path) in encrypted for path in paths):
+        raise EncryptedEpubError(f"{what} is encrypted (DRM)")
 
 
 def _ncx_path(spine: etree._Element, manifest: dict[str, tuple[str, str, str]]) -> str | None:

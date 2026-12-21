@@ -1,6 +1,7 @@
 """The catalog and a reader's library (PRODUCT.md §7 "Progress", "Editions"; §12 "API surface").
 
-Search finds ready books by title or author. A book's details are its title, authors, word
+Search finds ready books by title or author: the public shelf and the reader's own imports
+(``pipeline.books``). A book's details are its title, authors, word
 count, which print edition its pages match and its chapter list. A library entry is a book and
 how far the reader has got, with a label like the Confirm card's. None of it is book text
 (§12 licensing boundary): chapter titles come from the TOC.
@@ -18,10 +19,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from db import Book, BookStatus, Chapter, PageMap, UserBook
+from db import Book, Chapter, PageMap, UserBook
+from pipeline.books import visible_book, visible_to
 from pipeline.epub.parser import PRINT_EDITION
 from pipeline.locate import Page, chapter_at, page_at, position_label, reading_order
-from pipeline.render import UnknownBookError
 
 SEARCH_LIMIT = 20
 NOT_STARTED = "Not started"
@@ -66,14 +67,14 @@ def _like(text: str) -> str:
     return f"%{escaped}%"
 
 
-async def search_catalog(session: AsyncSession, query: str) -> list[Book]:
-    """Ready books whose title or an author contains ``query``, ignoring case. Books still
-    processing (or failed) never show up."""
+async def search_catalog(session: AsyncSession, reader: str, query: str) -> list[Book]:
+    """The books ``reader`` can see whose title or an author contains ``query``, ignoring case.
+    Books still processing (or failed), and other readers' imports, never show up."""
     pattern = _like(" ".join(query.split()))
     rows = await session.scalars(
         select(Book)
         .where(
-            Book.status == BookStatus.READY,
+            visible_to(reader),
             or_(
                 Book.title.ilike(pattern, escape="\\"),
                 func.array_to_string(Book.authors, " ").ilike(pattern, escape="\\"),
@@ -83,13 +84,6 @@ async def search_catalog(session: AsyncSession, query: str) -> list[Book]:
         .limit(SEARCH_LIMIT)
     )
     return list(rows)
-
-
-async def _ready_book(session: AsyncSession, book_id: str) -> Book:
-    book = await session.get(Book, book_id)
-    if book is None or book.status is not BookStatus.READY:
-        raise UnknownBookError(book_id)
-    return book
 
 
 async def _chapters(session: AsyncSession, book_id: str) -> list[Chapter]:
@@ -108,9 +102,9 @@ async def _pages(session: AsyncSession, book: Book) -> list[Page]:
     return reading_order([Page(label, first_seq) for label, first_seq in rows])
 
 
-async def book_details(session: AsyncSession, book_id: str) -> BookDetails:
-    """A ready book and its chapters. Raises ``UnknownBookError``."""
-    book = await _ready_book(session, book_id)
+async def book_details(session: AsyncSession, reader: str, book_id: str) -> BookDetails:
+    """A book ``reader`` can see and its chapters. Raises ``UnknownBookError``."""
+    book = await visible_book(session, reader, book_id)
     return BookDetails(book, tuple(await _chapters(session, book_id)))
 
 
@@ -157,9 +151,9 @@ async def library_entry(session: AsyncSession, user_id: str, book_id: str) -> En
 
 
 async def add_to_library(session: AsyncSession, user_id: str, book_id: str) -> tuple[Entry, bool]:
-    """Add a ready book, not started. Adding it again changes nothing. Returns the entry and
-    whether it's new. Raises ``UnknownBookError``. Doesn't commit."""
-    book = await _ready_book(session, book_id)
+    """Add a book the reader can see, not started. Adding it again changes nothing. Returns the
+    entry and whether it's new. Raises ``UnknownBookError``. Doesn't commit."""
+    book = await visible_book(session, user_id, book_id)
     added = await session.scalar(
         insert(UserBook)
         .values(user_id=user_id, book_id=book_id)
@@ -200,7 +194,7 @@ async def advance_progress(session: AsyncSession, user_id: str, book_id: str, se
     """A confirmed request at ``seq``: progress moves forward to it, never back. Adds the book
     to the library if it isn't there. Returns the furthest seq now. Raises
     ``UnknownBookError`` or ``SeqOutOfRangeError``. Doesn't commit."""
-    await _ready_book(session, book_id)
+    await visible_book(session, user_id, book_id)
     await _check_seq(session, book_id, seq, lowest=1)
     statement = insert(UserBook).values(user_id=user_id, book_id=book_id, furthest_seq=seq)
     furthest = func.greatest(UserBook.furthest_seq, statement.excluded.furthest_seq)

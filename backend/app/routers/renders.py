@@ -3,8 +3,8 @@
 A render is queued here and drawn by the render worker. Responses carry IDs, inputs, status and
 the image URL: never the image prompt or any book text (§12 licensing boundary).
 
-No accounts yet (RUT-11 is deferred), so these routes are open and accept any position in the
-book. The text window still never reads past ``seq`` (§8).
+A reader can ask for renders of the public shelf's books and of their own imports, at any
+position in the book for now. The text window still never reads past ``seq`` (§8).
 """
 
 from fastapi import APIRouter, Response, status
@@ -15,6 +15,7 @@ from app.dependencies import ModelsDep, ReaderDep, SessionDep, SettingsDep
 from app.routers.errors import NOT_FOUND
 from app.settings import Settings
 from db import Render, RenderStatus
+from pipeline.books import visible_book
 from pipeline.push import notify_when_ready
 from pipeline.render import (
     MAX_TWEAK_LENGTH,
@@ -24,6 +25,7 @@ from pipeline.render import (
     UnknownStyleError,
     regenerate,
     request_render,
+    visible_render,
 )
 from pipeline.window import CutoffNotFoundError
 
@@ -94,6 +96,7 @@ async def create_render(  # noqa: PLR0913, PLR0917 - mostly dependencies
     exists, otherwise 202 and a render to poll."""
     moment = Moment(book_id=body.book_id, seq=body.seq, style_id=body.style_id, tweak=body.tweak)
     try:
+        await visible_book(session, reader, body.book_id)
         render = await request_render(session, models, moment)
     except UnknownBookError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "book not found") from None
@@ -112,12 +115,14 @@ async def create_render(  # noqa: PLR0913, PLR0917 - mostly dependencies
 
 
 @router.get("/renders/{render_id}", responses=NOT_FOUND)
-async def get_render(render_id: str, session: SessionDep, settings: SettingsDep) -> RenderOut:
+async def get_render(
+    render_id: str, session: SessionDep, reader: ReaderDep, settings: SettingsDep
+) -> RenderOut:
     """A render's status, and its image URL once it's done."""
-    render = await session.get(Render, render_id)
-    if render is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "render not found")
-    return _out(render, settings)
+    try:
+        return _out(await visible_render(session, reader, render_id), settings)
+    except UnknownRenderError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "render not found") from None
 
 
 @router.post(
@@ -135,6 +140,7 @@ async def regenerate_render(  # noqa: PLR0913, PLR0917 - mostly dependencies
 ) -> RenderOut:
     """Draw the same moment again with a new seed, as the next variant."""
     try:
+        await visible_render(session, reader, render_id)
         render = await regenerate(session, models, render_id)
     except (UnknownRenderError, UnknownBookError, UnknownStyleError):
         # The book or style can only vanish if it was removed after this render was made.

@@ -169,13 +169,14 @@ Pick a book (search the public-domain shelf, or import your own EPUB) → pick a
 
 ### Where books come from (decided 2026-12-10)
 **1. The public-domain shelf.** Famous books that are out of copyright, added by us with `bookapp ingest add` (§12 "Ingestion"). Clean EPUBs come from Standard Ebooks or Project Gutenberg. Every reader sees the shelf in search, and its books are shared: one copy of the text, one shingle index, and renders cached across readers (§10).
+- **A shelf book is `public`, and we record where its file came from** (added 2026-12-21): the site ("Project Gutenberg") and the address of the exact file downloaded. It's for our own records: no API returns it.
 
 **2. Bring your own book (BYOB).** The reader imports an EPUB from the Files app, and the app uploads it once (§12 `POST /books`).
-- **Private to the reader.** An imported book is owned by whoever imported it. It never shows up in anyone else's search or library, and no other reader's request can locate or render in it. It's added to the importer's library automatically.
+- **Private to the reader.** An imported book is `private`: owned by whoever imported it, with no recorded source. It never shows up in anyone else's search or library, and no other reader's request can locate or render in it. It's added to the importer's library automatically.
 - **The same parsing and checks as the shelf** (§7 "Ingestion pipeline", §12 "Ingestion"). It's usable once parsed, which takes seconds. If the self-check fails, the reader gets a plain reason ("We couldn't find chapters in this file"), and nothing is kept.
 - **Files we can't read are refused:** not an EPUB, over the size limit, or encrypted (DRM). The app says why.
 - **Importing the same file twice** returns the book already imported. A file that is the same as a shelf book (same SHA-256) adds the shelf book to the library instead of making a copy.
-- **Deleting:** the reader can remove an imported book. That deletes the file, its rows, its PositionRequests and the renders made from it. `DELETE /me` does the same for all their imports.
+- **Deleting:** the reader can remove an imported book. That deletes the file, its rows, its PositionRequests and the renders made from it (images and cost records included). Shelf books can't be deleted this way. `DELETE /me` does the same for all their imports.
 - **Its renders are only that reader's**, because the render cache is keyed by book (§10).
 
 ### Ingestion pipeline (offline, once per book)
@@ -839,7 +840,7 @@ No app update is needed, because the app only knows the domain names.
 ### Data stores (simple path, revised 2026-12-07)
 | Store | What lives there |
 |---|---|
-| **Postgres** | Catalog (Book, Chapter, Paragraph, PageMap), shingle index, users and devices, UserBook (progress), PositionRequest, Style, Render, Report, jobs, cost records. A Book has an `owner`: none for a shelf book, the importing reader for a BYOB book (§7). |
+| **Postgres** | Catalog (Book, Chapter, Paragraph, PageMap), shingle index, users and devices, UserBook (progress), PositionRequest, Style, Render, Report, jobs, cost records. A Book has an `ownership` (2026-12-21): `public` for a shelf book, with the `source_site` and `source_url` its file was downloaded from, or `private` for a BYOB book, with the importing reader as its `owner` (§7). |
 | **Object storage (private)** | Original EPUBs, shelf and imported alike |
 | **Object storage + CDN (images)** | Renders at **content-addressed, unguessable paths** (`/img/<render_key>.webp`), so identical renders share one file and the CDN caches it forever. Several sizes are served: thumbnail, screen and full. |
 
@@ -857,7 +858,7 @@ All under `/v1`, JSON, with bearer-token auth.
 |---|---|
 | Account | `POST /devices` (creates the anonymous account, returns a token) · `DELETE /me` (delete my data) · `POST /push-tokens` · `POST /live-activity-tokens` |
 | Catalog and library | `GET /catalog?q=` (the shelf plus my imports) · `GET /books/{book}` · `GET /library` · `POST /library` (add a shelf book) · `PATCH /library/{book}` (edit progress, set style override) |
-| Import (BYOB) | `POST /books` (multipart EPUB upload) → `{book_id, status}`, `201` when parsed, or `422` with the reason it was refused · `DELETE /books/{book}` (my imports only). Any route given a book the reader can't see answers `404`, the same as for a book that doesn't exist. |
+| Import (BYOB) | `POST /books` (multipart EPUB upload, field `file`) → `{book_id, status}`: `201` when parsed, `200` when it's a book already there (my earlier import, or the shelf's copy of this file), or `422` `{reason: not_epub\|too_large\|encrypted\|unreadable, detail}` · `DELETE /books/{book}` → `204` (my imports only; a shelf book is a `404`). Any route given a book the reader can't see answers `404`, the same as for a book that doesn't exist. |
 | Locate | `POST /books/{book}/locate` `{input: photo\|phrase\|page\|chapter, text, footer_hint, chapter_id, point}` → `{request_id, confidence: high\|medium\|low, candidates: [{seq, label, chapter: {id, order, title}, page}]}`. `text` is the OCR text, the phrase or the page number; chapter input sends `chapter_id` and `point` (`start\|middle\|end`). Low is a 200 with no candidates. |
 | Renders | `POST /renders` `{book, seq, style, tweak}` → `{render_id, status}` (instant if cached) · `GET /renders/{id}` · `GET /renders/{id}/events` (SSE steps) · `POST /renders/{id}/regenerate` |
 | Moments | `GET /books/{book}/moments` · `PATCH /moments/{id}` (favorite, chosen variant) |
@@ -896,10 +897,10 @@ Skipped for now: speculative jobs, and the VLM check and fix-up follow-up job.
 
 ### Ingestion (adding a book)
 Two ways in (§7 "Where books come from", 2026-12-10), sharing one ingestion path:
-- **Shelf books:** `bookapp ingest add path/to/book.epub` (a CLI on the backend, run by you), for public-domain books. The book has no owner.
-- **Imported books (BYOB):** `POST /v1/books` with the reader's EPUB. The book is owned by that reader.
+- **Shelf books:** `bookapp ingest add path/to/book.epub` (a CLI on the backend, run by you), for public-domain books. The book is `public` and has no owner. `--source-site` and `--source-url` record where the file was downloaded; without them the book is still added, with a warning.
+- **Imported books (BYOB):** `POST /v1/books` with the reader's EPUB. The book is `private` and owned by that reader.
   - The upload is capped by `BOOKAPP_MAX_UPLOAD_MB` (default 50) on top of the parser's own archive limits (entry size, total size, entry count).
-  - Encrypted (DRM) files are refused before parsing: an EPUB whose `META-INF/encryption.xml` encrypts content documents can't be read.
+  - Encrypted (DRM) files are refused before parsing: an EPUB whose `META-INF/encryption.xml` encrypts content documents can't be read. Obfuscated fonts and encrypted pictures don't count: the text is still readable.
   - Parsing runs inside the request for now, because it takes seconds. If big files make that slow, it moves to a worker job and the route answers `202`.
   - What the reader sees when a file is refused is one plain reason, never the parser's report.
 - **What it runs (simple path, 2026-12-07):** §7 parsing only.
@@ -910,7 +911,7 @@ Two ways in (§7 "Where books come from", 2026-12-10), sharing one ingestion pat
   - The same file twice is refused on the shelf, matched by its SHA-256. For imports the SHA-256 is unique per owner: importing it again returns the existing book, and a file identical to a shelf book adds the shelf book to the reader's library instead.
   - On the shelf, a second file with an ISBN already there is also refused. One canonical EPUB per shelf book (§7), so a different file of the same book is a replacement, which goes through the stable-ID mapping. Imports skip the ISBN check: two readers can import different editions of the same book.
   - Rows are written in one transaction, and the book is `ready` once they commit. `processing` and `failed` stay in the schema for when the canon comes back.
-  - The original EPUB goes to the private bucket at `epubs/<sha256>.epub`. The database stores that key, never a host path.
+  - The original EPUB goes to the private bucket at `epubs/<sha256>.epub`. The database stores that key, never a host path. Two readers who import the same file share that one stored file, so deleting a book removes the file only when no other book uses it.
   - Book IDs are random (`bk_` plus 10 base32 characters), so they don't reveal the catalog's size.
 - **Skipped for now:** canon extraction, default reference sheets and `bookapp ingest rerun` (see [DEFERRED.md](DEFERRED.md) §12).
 

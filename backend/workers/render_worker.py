@@ -6,6 +6,7 @@ run side by side without taking the same job, then runs it (``pipeline.render.ru
 - A render left ``running`` longer than ``STALE_AFTER`` (its worker died) is claimed again.
 - After ``MAX_ATTEMPTS`` claims it's marked failed, so one bad job can't loop forever.
 - Each step is pushed to the phones that follow the render (``pipeline.push``).
+- A render deleted with its book while it's being drawn is dropped, and its image with it.
 - A rate limit puts the render back in the queue and pauses this worker (§10 "Failure handling").
 
 The worker checks for new jobs every ``POLL_INTERVAL_S``. ``LISTEN/NOTIFY`` comes with SSE steps.
@@ -29,7 +30,7 @@ from adapters.storage import Bucket, Storage, build_storage
 from app.settings import Settings
 from db import ModelCall, Render, RenderStatus
 from pipeline.push import RenderPushes, RenderStep
-from pipeline.render import CallLog, run_render
+from pipeline.render import IMAGE_EXTENSIONS, CallLog, image_key, run_render
 from pipeline.window import CutoffNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -76,23 +77,37 @@ async def claim(session: AsyncSession, render_id: str | None = None) -> Render |
 
 async def _set(
     session: AsyncSession, render_id: str, calls: Sequence[ModelCall], **values: object
-) -> None:
+) -> bool:
     """Update one render and add its cost records from a clean transaction, whatever state the
-    last one ended in."""
+    last one ended in. False if the render is gone: its book was deleted meanwhile, and there's
+    nothing left to record against."""
     await session.rollback()
-    await session.execute(update(Render).where(Render.id == render_id).values(**values))
+    updated = await session.execute(
+        update(Render).where(Render.id == render_id).values(**values).returning(Render.id)
+    )
+    if updated.first() is None:
+        await session.rollback()
+        return False
     session.add_all(calls)
     await session.commit()
+    return True
 
 
 async def fail(
     session: AsyncSession, render_id: str, reason: str, log: CallLog | None = None
-) -> None:
-    """Mark the render failed, keeping the cost of the calls it made (§10 "Cost")."""
+) -> bool:
+    """Mark the render failed, keeping the cost of the calls it made (§10 "Cost"). False if the
+    render is gone."""
     calls = log.rows(render_id) if log else []
-    await _set(
+    return await _set(
         session, render_id, calls, status=RenderStatus.FAILED, error=reason, finished_at=func.now()
     )
+
+
+async def discard_image(images: Storage, render_key: str) -> None:
+    """Remove whatever image was stored for a render that no longer exists."""
+    for media_type in IMAGE_EXTENSIONS:
+        await images.delete(image_key(render_key, media_type))
 
 
 async def requeue(session: AsyncSession, render_id: str, log: CallLog | None = None) -> None:
@@ -126,7 +141,7 @@ async def process_one(
         render = await claim(session)
         if render is None:
             return False
-        render_id = render.id
+        render_id, render_key = render.id, render.render_key
         if render.attempts > MAX_ATTEMPTS:
             logger.warning("Render %s failed: gave up after %d attempts", render_id, MAX_ATTEMPTS)
             await fail(session, render_id, f"gave up after {MAX_ATTEMPTS} attempts")
@@ -151,9 +166,12 @@ async def process_one(
             await fail(session, render_id, str(error), log)
             await push(RenderStep.FAILED)
         except Exception as error:
-            logger.exception("Render %s failed unexpectedly", render_id)
-            await fail(session, render_id, f"internal error: {type(error).__name__}", log)
-            await push(RenderStep.FAILED)
+            if await fail(session, render_id, f"internal error: {type(error).__name__}", log):
+                logger.exception("Render %s failed unexpectedly", render_id)
+                await push(RenderStep.FAILED)
+            else:  # nobody is left to tell
+                logger.info("Render %s was deleted with its book while being drawn", render_id)
+                await discard_image(images, render_key)
         else:
             logger.info("Render %s done", render_id)
             await push(RenderStep.READY)

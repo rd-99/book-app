@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     image_aspect_ratio: str = "3:4"  # portrait, for an iPhone held upright (§11)
     image_resolution: Literal["1K", "2K", "4K"] = "1K"
 
+    # The largest EPUB a reader can import (PRODUCT.md §12 "Ingestion"). The parser has its own
+    # limits on what's inside the archive.
+    max_upload_mb: int = Field(default=50, ge=1)
+
     # Notifications and Live Activity updates (PRODUCT.md §12 "Real-time flow on the server").
     push_sender: PushSenderKind = PushSenderKind.FAKE
 

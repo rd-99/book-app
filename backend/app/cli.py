@@ -1,6 +1,6 @@
 """The ``bookapp`` command (PRODUCT.md §12 "Ingestion"): run by you on the server, not by users.
 
-    bookapp ingest add path/to/book.epub
+    bookapp ingest add path/to/book.epub --source-site "Project Gutenberg" --source-url https://...
     bookapp worker                          # process renders until stopped (Ctrl-C, SIGTERM)
     bookapp render <book_id> <seq> --style anime    # draw one moment now (app/render_cli.py)
     bookapp maintenance purge-position-text # delete locate text past its retention (§12)
@@ -24,7 +24,7 @@ from adapters.storage import Bucket, build_storage
 from app.render_cli import DEFAULT_OUT_DIR, RenderArgs, RenderCommandError, render_command
 from app.settings import Settings, get_settings
 from pipeline.epub import ParseReport
-from pipeline.ingest import IngestRefusedError, IngestResult, ingest_epub
+from pipeline.ingest import IngestRefusedError, IngestResult, Source, ingest_epub
 from pipeline.locate import purge_position_text
 from workers import render_worker
 
@@ -48,11 +48,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
         return _render(args, settings)
     if args.command == "maintenance":
         return asyncio.run(_purge_position_text(settings))
-    path: Path = args.path
-    if not path.is_file():
-        _error(f"no such file: {path}")
-        return EXIT_USAGE
-    return asyncio.run(_ingest_add(path, settings))
+    return _add(args, settings)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -64,6 +60,8 @@ def _parser() -> argparse.ArgumentParser:
         "add", help="store, parse and add an EPUB to the catalog (PRODUCT.md §7)"
     )
     add.add_argument("path", type=Path, help="the EPUB file")
+    add.add_argument("--source-site", help='where it was downloaded, e.g. "Project Gutenberg"')
+    add.add_argument("--source-url", help="the address of the exact file that was downloaded")
     commands.add_parser("worker", help="process queued renders until stopped (PRODUCT.md §12)")
     render = commands.add_parser(
         "render", help="draw one moment now, without a worker, and save the image locally"
@@ -93,6 +91,18 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _add(args: argparse.Namespace, settings: Settings) -> int:
+    path: Path = args.path
+    if not path.is_file():
+        _error(f"no such file: {path}")
+        return EXIT_USAGE
+    source = Source(site=args.source_site, url=args.source_url)
+    if source.url is not None and not source.url.startswith(("http://", "https://")):
+        _error(f"--source-url must be a web address: {source.url}")
+        return EXIT_USAGE
+    return asyncio.run(_ingest_add(path, source, settings))
+
+
 def _render(args: argparse.Namespace, settings: Settings) -> int:
     render_args = RenderArgs(
         book_id=args.book_id,
@@ -112,7 +122,7 @@ def _render(args: argparse.Namespace, settings: Settings) -> int:
     return EXIT_OK
 
 
-async def _ingest_add(path: Path, settings: Settings) -> int:
+async def _ingest_add(path: Path, source: Source, settings: Settings) -> int:
     data = await asyncio.to_thread(path.read_bytes)
     database_url = settings.database_url.get_secret_value()
     engine = db.create_engine(database_url)
@@ -122,6 +132,7 @@ async def _ingest_add(path: Path, settings: Settings) -> int:
                 data,
                 session=session,
                 storage=build_storage(settings, Bucket.PRIVATE),
+                source=source,
             )
     except IngestRefusedError as error:
         if error.report is not None:
@@ -133,7 +144,7 @@ async def _ingest_add(path: Path, settings: Settings) -> int:
         return EXIT_FAILED
     finally:
         await engine.dispose()
-    _print(_result_lines(result))
+    _print(_result_lines(result, source))
     return EXIT_OK
 
 
@@ -159,12 +170,20 @@ def _unreachable(database_url: str, error: OSError) -> str:
     return f"can't reach Postgres at {where} ({error}). Is `docker compose up -d db` running?"
 
 
-def _result_lines(result: IngestResult) -> list[str]:
+def _result_lines(result: IngestResult, source: Source) -> list[str]:
     by = f" by {', '.join(result.authors)}" if result.authors else ""
+    if source.site or source.url:
+        came_from = (
+            f"  source        {' · '.join(part for part in (source.site, source.url) if part)}"
+        )
+    else:
+        came_from = "  warning: no source recorded (--source-site, --source-url)"
     return [
         f"{result.title}{by}",
         *_report_lines(result.report),
-        f"Added {result.book_id} as {result.status}. EPUB stored at {result.epub_key} (private).",
+        came_from,
+        f"Added {result.book_id} to the public shelf as {result.status}. "
+        f"EPUB stored at {result.epub_key} (private).",
     ]
 
 

@@ -1,8 +1,8 @@
 """Catalog search and book details (PRODUCT.md §12 "API surface": ``/catalog``; §7 "Editions").
 
-Only ready books are listed or shown. A book's details are its title, authors, word count,
-which print edition its pages match and its chapters' TOC titles: never book text (§12
-licensing boundary).
+Only ready books are listed or shown: the public shelf and the reader's own imports. A book's
+details are its title, authors, word count, which print edition its pages match and its chapters'
+TOC titles: never book text (§12 licensing boundary).
 """
 
 from typing import Annotated
@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query, status
 from fastapi.exceptions import HTTPException
 from pydantic import BaseModel, Field
 
-from app.dependencies import SessionDep
+from app.dependencies import ReaderDep, SessionDep
 from app.routers.errors import NOT_FOUND
 from app.routers.locate import ChapterOut
 from db import Book
@@ -56,16 +56,19 @@ async def search_catalog(
         Query(min_length=2, max_length=200, description="Words from the title or an author"),
     ],
     session: SessionDep,
+    reader: ReaderDep,
 ) -> CatalogOut:
-    """Find books to read by title or author. Lists only books that are ready."""
-    return CatalogOut(books=[book_summary(book) for book in await lib.search_catalog(session, q)])
+    """Find books to read by title or author, on the shelf and among the reader's own imports.
+    Lists only books that are ready."""
+    books = await lib.search_catalog(session, reader, q)
+    return CatalogOut(books=[book_summary(book) for book in books])
 
 
 @router.get("/books/{book_id}", responses=NOT_FOUND)
-async def get_book(book_id: str, session: SessionDep) -> BookOut:
+async def get_book(book_id: str, session: SessionDep, reader: ReaderDep) -> BookOut:
     """A book's details and chapter list. No book text."""
     try:
-        details = await lib.book_details(session, book_id)
+        details = await lib.book_details(session, reader, book_id)
     except UnknownBookError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "book not found") from None
     return BookOut(
