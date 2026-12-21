@@ -196,9 +196,11 @@ paths:
       tags:
       - library
       summary: Update Library Book
-      description: 'Set how far the reader has got, including moving it back to fix a mistaken
+      description: 'Set how far the reader has got, including moving it back to fix a mistaken confirmation,
 
-        confirmation.'
+        or the book''s own style. What isn''t sent stays as it is; if one part is refused, neither
+
+        changes.'
       operationId: updateLibraryBook
       parameters:
       - name: book_id
@@ -212,7 +214,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ProgressUpdate'
+              $ref: '#/components/schemas/LibraryBookUpdate'
       responses:
         '200':
           description: Successful Response
@@ -428,6 +430,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/styles:
+    get:
+      tags:
+      - styles
+      summary: List Styles
+      description: The styles the reader can pick from.
+      operationId: listStyles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StylesOut'
+    post:
+      tags:
+      - styles
+      summary: Create Style
+      description: Save a style the reader describes in words. It's theirs alone, and works in any book.
+      operationId: createStyle
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StyleRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StyleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/push-tokens:
     post:
       tags:
@@ -537,6 +578,21 @@ components:
       - ready
       - failed
       title: BookStatus
+    BookStyle:
+      properties:
+        style_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Style Id
+          description: A preset or one of the reader's own; without one, the reader's default
+      additionalProperties: false
+      type: object
+      title: BookStyle
+      description: 'An object, not a bare ID: the app''s generated client leaves nulls out of what it
+        sends, so
+
+        "no style" has to look different from "don''t change the style".'
     BookSummaryOut:
       properties:
         id:
@@ -714,6 +770,12 @@ components:
           title: Progress Label
           description: Where that is, e.g. '12. The Masquerade · p. 214', or with no page numbers '12.
             The Masquerade · 40% in'; 'Not started' at 0
+        style_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Style Id
+          description: The style set for this book; null when it uses the reader's default
         added_at:
           type: string
           format: date-time
@@ -727,9 +789,27 @@ components:
       - book
       - furthest_seq
       - progress_label
+      - style_id
       - added_at
       - updated_at
       title: LibraryBookOut
+    LibraryBookUpdate:
+      properties:
+        furthest_seq:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Furthest Seq
+          description: The last paragraph read, back or forward; 0 for not started
+        style:
+          anyOf:
+          - $ref: '#/components/schemas/BookStyle'
+          - type: 'null'
+          description: The style for this book's new images. {} removes it.
+      additionalProperties: false
+      type: object
+      title: LibraryBookUpdate
     LibraryOut:
       properties:
         books:
@@ -826,18 +906,6 @@ components:
       - chapter
       title: PositionInput
       description: How the reader said where they are (§7 "Resolving a position").
-    ProgressUpdate:
-      properties:
-        furthest_seq:
-          type: integer
-          minimum: 0.0
-          title: Furthest Seq
-          description: The last paragraph read, back or forward; 0 for not started
-      additionalProperties: false
-      type: object
-      required:
-      - furthest_seq
-      title: ProgressUpdate
     PushTokenRequest:
       properties:
         token:
@@ -927,7 +995,7 @@ components:
         style_id:
           type: string
           title: Style Id
-          description: A preset style, e.g. st_anime
+          description: A preset, e.g. st_anime, or one of the reader's own
         tweak:
           anyOf:
           - type: string
@@ -950,6 +1018,64 @@ components:
       - done
       - failed
       title: RenderStatus
+    StyleOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+          description: What the reader wrote, for a style of their own; null for a preset
+        previews:
+          items:
+            type: string
+          type: array
+          title: Previews
+          description: Image URLs that show the style. Empty for a reader's own style.
+      type: object
+      required:
+      - id
+      - name
+      - description
+      - previews
+      title: StyleOut
+    StyleRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Name
+        description:
+          type: string
+          maxLength: 500
+          minLength: 10
+          title: Description
+          description: How images in this style look, e.g. 'charcoal sketch on rough paper'
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - description
+      title: StyleRequest
+    StylesOut:
+      properties:
+        styles:
+          items:
+            $ref: '#/components/schemas/StyleOut'
+          type: array
+          title: Styles
+          description: The presets in display order, then the reader's own, oldest first
+      type: object
+      required:
+      - styles
+      title: StylesOut
     ValidationError:
       properties:
         loc:

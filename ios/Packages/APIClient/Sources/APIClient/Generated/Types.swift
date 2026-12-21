@@ -60,8 +60,9 @@ internal protocol APIProtocol: Sendable {
     func addToLibrary(_ input: Operations.AddToLibrary.Input) async throws -> Operations.AddToLibrary.Output
     /// Update Library Book
     ///
-    /// Set how far the reader has got, including moving it back to fix a mistaken
-    /// confirmation.
+    /// Set how far the reader has got, including moving it back to fix a mistaken confirmation,
+    /// or the book's own style. What isn't sent stays as it is; if one part is refused, neither
+    /// changes.
     ///
     /// - Remark: HTTP `PATCH /v1/library/{book_id}`.
     /// - Remark: Generated from `#/paths//v1/library/{book_id}/patch(updateLibraryBook)`.
@@ -104,6 +105,20 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/renders/{render_id}/regenerate`.
     /// - Remark: Generated from `#/paths//v1/renders/{render_id}/regenerate/post(regenerateRender)`.
     func regenerateRender(_ input: Operations.RegenerateRender.Input) async throws -> Operations.RegenerateRender.Output
+    /// List Styles
+    ///
+    /// The styles the reader can pick from.
+    ///
+    /// - Remark: HTTP `GET /v1/styles`.
+    /// - Remark: Generated from `#/paths//v1/styles/get(listStyles)`.
+    func listStyles(_ input: Operations.ListStyles.Input) async throws -> Operations.ListStyles.Output
+    /// Create Style
+    ///
+    /// Save a style the reader describes in words. It's theirs alone, and works in any book.
+    ///
+    /// - Remark: HTTP `POST /v1/styles`.
+    /// - Remark: Generated from `#/paths//v1/styles/post(createStyle)`.
+    func createStyle(_ input: Operations.CreateStyle.Input) async throws -> Operations.CreateStyle.Output
     /// Save Push Token
     ///
     /// Send the reader's notifications to this phone. Sending the same token again is fine.
@@ -215,8 +230,9 @@ extension APIProtocol {
     }
     /// Update Library Book
     ///
-    /// Set how far the reader has got, including moving it back to fix a mistaken
-    /// confirmation.
+    /// Set how far the reader has got, including moving it back to fix a mistaken confirmation,
+    /// or the book's own style. What isn't sent stays as it is; if one part is refused, neither
+    /// changes.
     ///
     /// - Remark: HTTP `PATCH /v1/library/{book_id}`.
     /// - Remark: Generated from `#/paths//v1/library/{book_id}/patch(updateLibraryBook)`.
@@ -309,6 +325,30 @@ extension APIProtocol {
         try await regenerateRender(Operations.RegenerateRender.Input(
             path: path,
             headers: headers
+        ))
+    }
+    /// List Styles
+    ///
+    /// The styles the reader can pick from.
+    ///
+    /// - Remark: HTTP `GET /v1/styles`.
+    /// - Remark: Generated from `#/paths//v1/styles/get(listStyles)`.
+    internal func listStyles(headers: Operations.ListStyles.Input.Headers = .init()) async throws -> Operations.ListStyles.Output {
+        try await listStyles(Operations.ListStyles.Input(headers: headers))
+    }
+    /// Create Style
+    ///
+    /// Save a style the reader describes in words. It's theirs alone, and works in any book.
+    ///
+    /// - Remark: HTTP `POST /v1/styles`.
+    /// - Remark: Generated from `#/paths//v1/styles/post(createStyle)`.
+    internal func createStyle(
+        headers: Operations.CreateStyle.Input.Headers = .init(),
+        body: Operations.CreateStyle.Input.Body
+    ) async throws -> Operations.CreateStyle.Output {
+        try await createStyle(Operations.CreateStyle.Input(
+            headers: headers,
+            body: body
         ))
     }
     /// Save Push Token

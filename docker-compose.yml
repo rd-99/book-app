@@ -38,10 +38,11 @@ services:
       timeout: 3s
       retries: 30
 
-  # One-off: applies Alembic migrations, then exits. The API starts only after it succeeds.
+  # One-off: applies Alembic migrations, stores the preset styles' pictures, then exits. The API
+  # starts only after it succeeds.
   migrate:
     <<: *backend
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-c", "alembic upgrade head && bookapp styles publish-previews"]
     restart: "no"
     depends_on:
       db:

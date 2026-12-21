@@ -3,8 +3,9 @@
 A render is queued here and drawn by the render worker. Responses carry IDs, inputs, status and
 the image URL: never the image prompt or any book text (§12 licensing boundary).
 
-A reader can ask for renders of the public shelf's books and of their own imports, at any
-position in the book for now. The text window still never reads past ``seq`` (§8).
+A reader can ask for renders of the public shelf's books and of their own imports, in a preset
+style or one of their own, at any position in the book for now. The text window still never reads
+past ``seq`` (§8).
 """
 
 from fastapi import APIRouter, Response, status
@@ -22,11 +23,11 @@ from pipeline.render import (
     Moment,
     UnknownBookError,
     UnknownRenderError,
-    UnknownStyleError,
     regenerate,
     request_render,
     visible_render,
 )
+from pipeline.styles import UnknownStyleError, visible_style
 from pipeline.window import CutoffNotFoundError
 
 router = APIRouter(prefix="/v1", tags=["renders"])
@@ -37,7 +38,7 @@ class RenderRequest(BaseModel):
 
     book_id: str = Field(description="The book, e.g. bk_7f3k9q2m4x")
     seq: int = Field(ge=1, description="The reader's position: a paragraph's place in the book")
-    style_id: str = Field(description="A preset style, e.g. st_anime")
+    style_id: str = Field(description="A preset, e.g. st_anime, or one of the reader's own")
     tweak: str | None = Field(
         default=None,
         max_length=MAX_TWEAK_LENGTH,
@@ -97,6 +98,7 @@ async def create_render(  # noqa: PLR0913, PLR0917 - mostly dependencies
     moment = Moment(book_id=body.book_id, seq=body.seq, style_id=body.style_id, tweak=body.tweak)
     try:
         await visible_book(session, reader, body.book_id)
+        await visible_style(session, reader, body.style_id)
         render = await request_render(session, models, moment)
     except UnknownBookError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "book not found") from None

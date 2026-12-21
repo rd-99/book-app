@@ -90,6 +90,36 @@ extension Components {
             case ready = "ready"
             case failed = "failed"
         }
+        /// An object, not a bare ID: the app's generated client leaves nulls out of what it sends, so
+        /// "no style" has to look different from "don't change the style".
+        ///
+        /// - Remark: Generated from `#/components/schemas/BookStyle`.
+        internal struct BookStyle: Codable, Hashable, Sendable {
+            /// A preset or one of the reader's own; without one, the reader's default
+            ///
+            /// - Remark: Generated from `#/components/schemas/BookStyle/style_id`.
+            internal var styleId: Swift.String?
+            /// Creates a new `BookStyle`.
+            ///
+            /// - Parameters:
+            ///   - styleId: A preset or one of the reader's own; without one, the reader's default
+            internal init(styleId: Swift.String? = nil) {
+                self.styleId = styleId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case styleId = "style_id"
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.styleId = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .styleId
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "style_id"
+                ])
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/BookSummaryOut`.
         internal struct BookSummaryOut: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/BookSummaryOut/id`.
@@ -350,6 +380,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LibraryBookOut/progress_label`.
             internal var progressLabel: Swift.String
+            /// The style set for this book; null when it uses the reader's default
+            ///
+            /// - Remark: Generated from `#/components/schemas/LibraryBookOut/style_id`.
+            internal var styleId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/LibraryBookOut/added_at`.
             internal var addedAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/LibraryBookOut/updated_at`.
@@ -360,18 +394,21 @@ extension Components {
             ///   - book:
             ///   - furthestSeq: The last paragraph read; 0 when not started
             ///   - progressLabel: Where that is, e.g. '12. The Masquerade · p. 214', or with no page numbers '12. The Masquerade · 40% in'; 'Not started' at 0
+            ///   - styleId: The style set for this book; null when it uses the reader's default
             ///   - addedAt:
             ///   - updatedAt:
             internal init(
                 book: Components.Schemas.BookSummaryOut,
                 furthestSeq: Swift.Int,
                 progressLabel: Swift.String,
+                styleId: Swift.String? = nil,
                 addedAt: Foundation.Date,
                 updatedAt: Foundation.Date
             ) {
                 self.book = book
                 self.furthestSeq = furthestSeq
                 self.progressLabel = progressLabel
+                self.styleId = styleId
                 self.addedAt = addedAt
                 self.updatedAt = updatedAt
             }
@@ -379,8 +416,51 @@ extension Components {
                 case book
                 case furthestSeq = "furthest_seq"
                 case progressLabel = "progress_label"
+                case styleId = "style_id"
                 case addedAt = "added_at"
                 case updatedAt = "updated_at"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LibraryBookUpdate`.
+        internal struct LibraryBookUpdate: Codable, Hashable, Sendable {
+            /// The last paragraph read, back or forward; 0 for not started
+            ///
+            /// - Remark: Generated from `#/components/schemas/LibraryBookUpdate/furthest_seq`.
+            internal var furthestSeq: Swift.Int?
+            /// The style for this book's new images. {} removes it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LibraryBookUpdate/style`.
+            internal var style: Components.Schemas.BookStyle?
+            /// Creates a new `LibraryBookUpdate`.
+            ///
+            /// - Parameters:
+            ///   - furthestSeq: The last paragraph read, back or forward; 0 for not started
+            ///   - style: The style for this book's new images. {} removes it.
+            internal init(
+                furthestSeq: Swift.Int? = nil,
+                style: Components.Schemas.BookStyle? = nil
+            ) {
+                self.furthestSeq = furthestSeq
+                self.style = style
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case furthestSeq = "furthest_seq"
+                case style
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.furthestSeq = try container.decodeIfPresent(
+                    Swift.Int.self,
+                    forKey: .furthestSeq
+                )
+                self.style = try container.decodeIfPresent(
+                    Components.Schemas.BookStyle.self,
+                    forKey: .style
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "furthest_seq",
+                    "style"
+                ])
             }
         }
         /// - Remark: Generated from `#/components/schemas/LibraryOut`.
@@ -565,33 +645,6 @@ extension Components {
             case page = "page"
             case chapter = "chapter"
         }
-        /// - Remark: Generated from `#/components/schemas/ProgressUpdate`.
-        internal struct ProgressUpdate: Codable, Hashable, Sendable {
-            /// The last paragraph read, back or forward; 0 for not started
-            ///
-            /// - Remark: Generated from `#/components/schemas/ProgressUpdate/furthest_seq`.
-            internal var furthestSeq: Swift.Int
-            /// Creates a new `ProgressUpdate`.
-            ///
-            /// - Parameters:
-            ///   - furthestSeq: The last paragraph read, back or forward; 0 for not started
-            internal init(furthestSeq: Swift.Int) {
-                self.furthestSeq = furthestSeq
-            }
-            internal enum CodingKeys: String, CodingKey {
-                case furthestSeq = "furthest_seq"
-            }
-            internal init(from decoder: any Swift.Decoder) throws {
-                let container = try decoder.container(keyedBy: CodingKeys.self)
-                self.furthestSeq = try container.decode(
-                    Swift.Int.self,
-                    forKey: .furthestSeq
-                )
-                try decoder.ensureNoAdditionalProperties(knownKeys: [
-                    "furthest_seq"
-                ])
-            }
-        }
         /// - Remark: Generated from `#/components/schemas/PushTokenRequest`.
         internal struct PushTokenRequest: Codable, Hashable, Sendable {
             /// The token iOS gave the app, as lowercase hexadecimal
@@ -727,7 +780,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/RenderRequest/seq`.
             internal var seq: Swift.Int
-            /// A preset style, e.g. st_anime
+            /// A preset, e.g. st_anime, or one of the reader's own
             ///
             /// - Remark: Generated from `#/components/schemas/RenderRequest/style_id`.
             internal var styleId: Swift.String
@@ -740,7 +793,7 @@ extension Components {
             /// - Parameters:
             ///   - bookId: The book, e.g. bk_7f3k9q2m4x
             ///   - seq: The reader's position: a paragraph's place in the book
-            ///   - styleId: A preset style, e.g. st_anime
+            ///   - styleId: A preset, e.g. st_anime, or one of the reader's own
             ///   - tweak: A one-off instruction for this image, e.g. 'make it night'
             internal init(
                 bookId: Swift.String,
@@ -791,6 +844,102 @@ extension Components {
             case running = "running"
             case done = "done"
             case failed = "failed"
+        }
+        /// - Remark: Generated from `#/components/schemas/StyleOut`.
+        internal struct StyleOut: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StyleOut/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/StyleOut/name`.
+            internal var name: Swift.String
+            /// What the reader wrote, for a style of their own; null for a preset
+            ///
+            /// - Remark: Generated from `#/components/schemas/StyleOut/description`.
+            internal var description: Swift.String?
+            /// Image URLs that show the style. Empty for a reader's own style.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StyleOut/previews`.
+            internal var previews: [Swift.String]
+            /// Creates a new `StyleOut`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - description: What the reader wrote, for a style of their own; null for a preset
+            ///   - previews: Image URLs that show the style. Empty for a reader's own style.
+            internal init(
+                id: Swift.String,
+                name: Swift.String,
+                description: Swift.String? = nil,
+                previews: [Swift.String]
+            ) {
+                self.id = id
+                self.name = name
+                self.description = description
+                self.previews = previews
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case description
+                case previews
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/StyleRequest`.
+        internal struct StyleRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StyleRequest/name`.
+            internal var name: Swift.String
+            /// How images in this style look, e.g. 'charcoal sketch on rough paper'
+            ///
+            /// - Remark: Generated from `#/components/schemas/StyleRequest/description`.
+            internal var description: Swift.String
+            /// Creates a new `StyleRequest`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - description: How images in this style look, e.g. 'charcoal sketch on rough paper'
+            internal init(
+                name: Swift.String,
+                description: Swift.String
+            ) {
+                self.name = name
+                self.description = description
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case name
+                case description
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.name = try container.decode(
+                    Swift.String.self,
+                    forKey: .name
+                )
+                self.description = try container.decode(
+                    Swift.String.self,
+                    forKey: .description
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "name",
+                    "description"
+                ])
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/StylesOut`.
+        internal struct StylesOut: Codable, Hashable, Sendable {
+            /// The presets in display order, then the reader's own, oldest first
+            ///
+            /// - Remark: Generated from `#/components/schemas/StylesOut/styles`.
+            internal var styles: [Components.Schemas.StyleOut]
+            /// Creates a new `StylesOut`.
+            ///
+            /// - Parameters:
+            ///   - styles: The presets in display order, then the reader's own, oldest first
+            internal init(styles: [Components.Schemas.StyleOut]) {
+                self.styles = styles
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case styles
+            }
         }
         /// - Remark: Generated from `#/components/schemas/ValidationError`.
         internal struct ValidationError: Codable, Hashable, Sendable {

@@ -401,8 +401,8 @@ The API takes a position either way, so the canon can come back later as an extr
 | Human review | None. |
 
 ### Styles
-- **About 8 presets in v1:** romance cover, anime, watercolor, oil painting, cinematic (photoreal), comic or ink, dark fantasy, cozy storybook. Each has preview thumbnails.
-- **Custom styles:** describe one in text. It's saved to **My styles** and can be reused across books.
+- **About 8 presets in v1:** romance cover, anime, watercolor, oil painting, cinematic (photoreal), comic or ink, dark fantasy, cozy storybook. Each has preview thumbnails: placeholder pictures for now (2026-12-21), replaced once there are real renders to choose from.
+- **Custom styles:** describe one in text. It's saved to **My styles** and can be reused across books. It has a name (up to 40 characters) and a description (10 to 500), and only the reader who wrote it can see it or draw in it (2026-12-21).
 - Styles are **pick one**, not checkboxes, since two art styles don't combine meaningfully.
 - **Default chain:** the user's global default → a per-book override → a per-image switch on the Moment screen.
 
@@ -857,12 +857,12 @@ All under `/v1`, JSON, with bearer-token auth.
 | Area | Endpoints |
 |---|---|
 | Account | `POST /devices` (creates the anonymous account, returns a token) · `DELETE /me` (delete my data) · `POST /push-tokens` · `POST /live-activity-tokens` |
-| Catalog and library | `GET /catalog?q=` (the shelf plus my imports) · `GET /books/{book}` · `GET /library` · `POST /library` (add a shelf book) · `PATCH /library/{book}` (edit progress, set style override) |
+| Catalog and library | `GET /catalog?q=` (the shelf plus my imports) · `GET /books/{book}` · `GET /library` · `POST /library` (add a shelf book) · `PATCH /library/{book}` `{furthest_seq?, style?}` (edit progress, set the book's style: `{"style": {"style_id": …}}`, or `{"style": {}}` to go back to the reader's default) |
 | Import (BYOB) | `POST /books` (multipart EPUB upload, field `file`) → `{book_id, status}`: `201` when parsed, `200` when it's a book already there (my earlier import, or the shelf's copy of this file), or `422` `{reason: not_epub\|too_large\|encrypted\|unreadable, detail}` · `DELETE /books/{book}` → `204` (my imports only; a shelf book is a `404`). Any route given a book the reader can't see answers `404`, the same as for a book that doesn't exist. |
 | Locate | `POST /books/{book}/locate` `{input: photo\|phrase\|page\|chapter, text, footer_hint, chapter_id, point}` → `{request_id, confidence: high\|medium\|low, candidates: [{seq, label, chapter: {id, order, title}, page}]}`. `text` is the OCR text, the phrase or the page number; chapter input sends `chapter_id` and `point` (`start\|middle\|end`). Low is a 200 with no candidates. |
 | Renders | `POST /renders` `{book, seq, style, tweak}` → `{render_id, status}` (instant if cached) · `GET /renders/{id}` · `GET /renders/{id}/events` (SSE steps) · `POST /renders/{id}/regenerate` |
 | Moments | `GET /books/{book}/moments` · `PATCH /moments/{id}` (favorite, chosen variant) |
-| Styles | `GET /styles` · `POST /styles` (custom) |
+| Styles | `GET /styles` → the presets, then the reader's own: `{id, name, description, previews}`. A preset's prompt is never returned (its `description` is null) · `POST /styles` `{name, description}` (custom). Another reader's style answers `404` anywhere one is sent, and so does a render drawn in it. |
 | Feedback | `POST /reports` `{render_id, reason}` ("This looks wrong") |
 | Events | `POST /events` `{name, props}`: only for the few app-side events the server can't see (§13) |
 
