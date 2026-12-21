@@ -8,7 +8,8 @@ No accounts yet (RUT-11 is deferred), so any position in the book is accepted. S
 doesn't depend on that: the text window never reads past the requested position (§8).
 
 ``request_render`` and ``regenerate`` draw for whoever calls them, the CLI included. The API
-checks first that its reader can see the book (``pipeline.books``, ``visible_render``).
+checks first that its reader can see the book and the style (``pipeline.books``,
+``pipeline.styles``, ``visible_render``).
 """
 
 import hashlib
@@ -40,16 +41,13 @@ from db import Book, BookStatus, ModelCall, Paragraph, Render, RenderStatus, Ste
 from db.ids import new_id
 from pipeline.books import UnknownBookError, visible_to
 from pipeline.prompt_writer import PROMPT_ID, PROMPT_VERSION, ScenePrompt, write_prompt
+from pipeline.styles import UnknownStyleError, usable_by
 from pipeline.window import WINDOW_VERSION, CutoffNotFoundError, TextWindow, load_window
 
 logger = logging.getLogger(__name__)
 
 MAX_TWEAK_LENGTH = 200
 IMAGE_EXTENSIONS = {"image/png": "png", "image/webp": "webp", "image/jpeg": "jpg"}
-
-
-class UnknownStyleError(LookupError):
-    """No style has this ID."""
 
 
 class UnknownRenderError(LookupError):
@@ -180,11 +178,12 @@ async def request_render(session: AsyncSession, router: ModelRouter, moment: Mom
 
 
 async def visible_render(session: AsyncSession, reader: str, render_id: str) -> Render:
-    """A render of a book ``reader`` can see. Raises ``UnknownRenderError``."""
+    """A render of a book, in a style, that ``reader`` can see. Raises ``UnknownRenderError``."""
     render = await session.scalar(
         select(Render)
         .join(Book, Book.id == Render.book_id)
-        .where(Render.id == render_id, visible_to(reader))
+        .join(Style, Style.id == Render.style_id)
+        .where(Render.id == render_id, visible_to(reader), usable_by(reader))
         .execution_options(populate_existing=True)
     )
     if render is None:

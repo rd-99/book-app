@@ -3,10 +3,11 @@
     bookapp ingest add path/to/book.epub --source-site "Project Gutenberg" --source-url https://...
     bookapp worker                          # process renders until stopped (Ctrl-C, SIGTERM)
     bookapp render <book_id> <seq> --style anime    # draw one moment now (app/render_cli.py)
+    bookapp styles publish-previews         # store the preset styles' preview pictures (§9)
     bookapp maintenance purge-position-text # delete locate text past its retention (§12)
 
-Exit codes: 0 done (added, drawn, purged, or the worker stopped), 1 refused or failed, 2 bad
-usage.
+Exit codes: 0 done (added, drawn, published, purged, or the worker stopped), 1 refused or
+failed, 2 bad usage.
 """
 
 import argparse
@@ -26,6 +27,7 @@ from app.settings import Settings, get_settings
 from pipeline.epub import ParseReport
 from pipeline.ingest import IngestRefusedError, IngestResult, Source, ingest_epub
 from pipeline.locate import purge_position_text
+from pipeline.styles import publish_previews
 from workers import render_worker
 
 EXIT_OK = 0
@@ -46,6 +48,8 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
         return EXIT_OK
     if args.command == "render":
         return _render(args, settings)
+    if args.command == "styles":
+        return asyncio.run(_publish_previews(settings))
     if args.command == "maintenance":
         return asyncio.run(_purge_position_text(settings))
     return _add(args, settings)
@@ -81,6 +85,12 @@ def _parser() -> argparse.ArgumentParser:
         "--record-fixtures",
         action="store_true",
         help="save the prompt writer's answers as fake-LLM fixtures (BOOKAPP_FAKE_FIXTURES_DIR)",
+    )
+    styles = commands.add_parser("styles", help="manage the preset art styles")
+    styles_commands = styles.add_subparsers(dest="styles_command", required=True)
+    styles_commands.add_parser(
+        "publish-previews",
+        help="store the presets' preview pictures, so GET /v1/styles can show them",
     )
     maintenance = commands.add_parser("maintenance", help="housekeeping, run on a schedule")
     maintenance_commands = maintenance.add_subparsers(dest="maintenance_command", required=True)
@@ -145,6 +155,23 @@ async def _ingest_add(path: Path, source: Source, settings: Settings) -> int:
     finally:
         await engine.dispose()
     _print(_result_lines(result, source))
+    return EXIT_OK
+
+
+async def _publish_previews(settings: Settings) -> int:
+    database_url = settings.database_url.get_secret_value()
+    engine = db.create_engine(database_url)
+    try:
+        async with db.create_session_factory(engine)() as session:
+            try:
+                await session.connection()
+            except OSError as error:
+                _error(_unreachable(database_url, error))
+                return EXIT_FAILED
+            count = await publish_previews(session, build_storage(settings, Bucket.IMAGES))
+    finally:
+        await engine.dispose()
+    _print([f"{count} preset styles have a preview picture"])
     return EXIT_OK
 
 

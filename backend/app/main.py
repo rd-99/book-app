@@ -62,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routers.imports.router)
     app.include_router(routers.locate.router)
     app.include_router(routers.renders.router)
+    app.include_router(routers.styles.router)
     app.include_router(routers.push.router)
     app.include_router(routers.images.router)
     return app

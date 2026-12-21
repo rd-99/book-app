@@ -23,6 +23,7 @@ from db import Book, Chapter, PageMap, UserBook
 from pipeline.books import visible_book, visible_to
 from pipeline.epub.parser import PRINT_EDITION
 from pipeline.locate import Page, chapter_at, page_at, position_label, reading_order
+from pipeline.styles import visible_style
 
 SEARCH_LIMIT = 20
 NOT_STARTED = "Not started"
@@ -49,6 +50,7 @@ class Entry:
     book: Book
     furthest_seq: int
     progress_label: str
+    style_id: str | None  # the style set for this book; none for the reader's default
     added_at: datetime
     updated_at: datetime
 
@@ -124,7 +126,7 @@ async def place_label(session: AsyncSession, book: Book, seq: int) -> str:
 async def _entry(session: AsyncSession, book: Book, row: UserBook) -> Entry:
     chapters = await _chapters(session, book.id)
     label = progress_label(chapters, await _pages(session, book), row.furthest_seq)
-    return Entry(book, row.furthest_seq, label, row.added_at, row.updated_at)
+    return Entry(book, row.furthest_seq, label, row.style_id, row.added_at, row.updated_at)
 
 
 async def _row(session: AsyncSession, user_id: str, book_id: str) -> UserBook | None:
@@ -186,6 +188,21 @@ async def set_progress(session: AsyncSession, user_id: str, book_id: str, seq: i
         raise NotInLibraryError(book_id)
     await _check_seq(session, book_id, seq, lowest=0)
     row.furthest_seq = seq
+    await session.flush()
+    return await library_entry(session, user_id, book_id)
+
+
+async def set_style(
+    session: AsyncSession, user_id: str, book_id: str, style_id: str | None
+) -> Entry:
+    """Set the style for the book's new images, or with None go back to the reader's default.
+    Raises ``NotInLibraryError`` or ``UnknownStyleError``. Doesn't commit."""
+    row = await _row(session, user_id, book_id)
+    if row is None:
+        raise NotInLibraryError(book_id)
+    if style_id is not None:
+        await visible_style(session, user_id, style_id)
+    row.style_id = style_id
     await session.flush()
     return await library_entry(session, user_id, book_id)
 

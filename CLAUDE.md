@@ -54,6 +54,7 @@ uv run uvicorn app.main:create_app --factory --reload
 uv run bookapp ingest add ../Book.epub   # add a book to the local catalog (ready once parsed)
 uv run bookapp worker                    # draw queued renders (Compose runs one as `worker`)
 uv run bookapp render <book_id> <seq> --style anime   # draw one moment now; image in .data/renders/
+uv run bookapp styles publish-previews   # store the preset styles' pictures (Compose does it after migrating)
 uv run bookapp maintenance purge-position-text   # delete locate text older than 90 days (§12)
 BOOKAPP_MODEL_ADAPTERS=real uv run bookapp render ...  # real models via OpenRouter (needs BOOKAPP_OPENROUTER_API_KEY)
 ```

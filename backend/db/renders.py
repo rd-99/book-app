@@ -12,6 +12,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import (
+    ARRAY,
     CheckConstraint,
     DateTime,
     Enum,
@@ -28,18 +29,28 @@ from db.base import Base
 
 
 class Style(Base):
-    """A preset art style (§9 "Styles"). Custom styles come later; presets are seeded by the
-    migration that created this table."""
+    """An art style (§9 "Styles"): a preset, seeded by a migration, or one a reader described
+    (``owner_id``), who alone can use it. ``pipeline.styles`` decides who sees what."""
 
     __tablename__ = "styles"
-    __table_args__ = (CheckConstraint("version >= 1", name="version_positive"),)
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint("(owner_id IS NULL) = (sort_order IS NOT NULL)", name="presets_are_sorted"),
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)  # "st_anime"
+    owner_id: Mapped[str | None] = mapped_column(  # none for a preset
+        Text, ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
     name: Mapped[str] = mapped_column(Text)
+    # A preset's never leaves the server. A reader's own is the description they wrote.
     prompt: Mapped[str] = mapped_column(Text)
     # Part of the render key: bump it when the prompt changes, so old renders aren't reused.
     version: Mapped[int] = mapped_column(Integer)
-    sort_order: Mapped[int] = mapped_column(Integer)
+    sort_order: Mapped[int | None] = mapped_column(Integer)  # presets only
+    # Keys in the images bucket, set by ``bookapp styles publish-previews``.
+    preview_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class RenderStatus(StrEnum):

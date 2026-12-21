@@ -37,6 +37,8 @@ class UserBook(Base):
     )
     # The last paragraph read; 0 is "not started" (seq starts at 1, §7 "Parser rules").
     furthest_seq: Mapped[int] = mapped_column(Integer, server_default="0")
+    # The style this book's new images are drawn in; none for the reader's default (§9 "Styles").
+    style_id: Mapped[str | None] = mapped_column(Text, ForeignKey("styles.id", ondelete="SET NULL"))
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
