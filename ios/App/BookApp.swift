@@ -1,3 +1,4 @@
+import APIClient
 import AppIntents
 import Capture
 import Core
@@ -17,6 +18,8 @@ struct BookApp: App {
     /// The services every screen uses. The mock in every build until the live services exist
     /// (build slice 8); `-mockInstant` and `-mockFirstRun` change how it behaves.
     private let backend: MockBackend
+    /// The real server, with `-useLiveServices`. The live services will come from it.
+    private let server: LiveBackend?
 
     /// What the reader has seen before. A first run has none, however often it's repeated, and
     /// `-emptyCache` forgets it.
@@ -73,6 +76,7 @@ struct BookApp: App {
                 )
             })
         self.backend = backend
+        server = LiveServer.requested(by: arguments)
         let inbox = LinkInbox()
         self.inbox = inbox
         AppDependencyManager.shared.add(dependency: inbox)
@@ -114,6 +118,7 @@ struct BookApp: App {
                 await watcher.readerIsBack()
                 await pushTokens.refresh()
             }
+            .task { if let server { await LiveServer.check(server) } }
             .tint(.brand)
         }
     }
