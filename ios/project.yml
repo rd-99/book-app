@@ -82,6 +82,7 @@ targets:
           - CFBundleURLName: app.bookapp
             CFBundleURLSchemes: [bookapp]
         NSSupportsLiveActivities: true
+        APIBaseURL: $(API_BASE_URL)
     # Generated too. The group is where the app leaves pictures for the Live Activity.
     # Remote push (RUT-89) also needs `aps-environment: development` here. Add it once there's an
     # Apple Developer Program membership: without one, the app can't be signed for a device with it.
@@ -121,6 +122,16 @@ targets:
           Point your phone at a page so we can find where you are in the book.
           Pictures never leave your phone, only the text.
         ENABLE_PREVIEWS: YES
+      configs:
+        # Where the API is. Debug uses it with -useLiveServices, and -apiBaseURL overrides it.
+        # Plain HTTP needs no App Transport Security exception here: iOS allows it to localhost and
+        # .local names, and Release only accepts HTTPS (APIClient's ServerAddress).
+        Debug:
+          API_BASE_URL: http://localhost:8000
+          INFOPLIST_KEY_NSLocalNetworkUsageDescription: Debug builds talk to the server on your Mac.
+        # Release runs on the mock until every service is live and there's a server to name here.
+        Release:
+          API_BASE_URL: ""
 
   # The Capture Page control and the Live Activity.
   Widgets:
