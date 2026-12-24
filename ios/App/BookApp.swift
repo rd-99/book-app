@@ -23,6 +23,7 @@ struct BookApp: App {
     /// From the server when there is one, otherwise from the mock.
     private let catalog: any CatalogService
     private let library: any LibraryService
+    private let locate: any LocateService
 
     /// What the reader has seen before. A first run has none, however often it's repeated, and
     /// `-emptyCache` forgets it.
@@ -84,6 +85,7 @@ struct BookApp: App {
         catalog = server ?? backend
         let library: any LibraryService = server ?? backend
         self.library = library
+        locate = server ?? backend
         let inbox = LinkInbox()
         self.inbox = inbox
         AppDependencyManager.shared.add(dependency: inbox)
@@ -136,6 +138,7 @@ struct BookApp: App {
             // Before the mock, or its own would win: the value set closest to the view is the one used.
             .environment(\.catalogService, catalog)
             .environment(\.libraryService, library)
+            .environment(\.locateService, locate)
             .environment(\.connectivityService, connectivity)
             .mockBackend(backend)
     }
