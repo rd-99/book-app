@@ -41,6 +41,7 @@ extension LibraryBook {
             book: BookSummary(response.book),
             furthestSeq: response.furthestSeq,
             progressLabel: response.progressLabel,
+            styleOverride: response.styleId.map(StyleID.init(_:)),
             addedAt: response.addedAt,
             updatedAt: response.updatedAt
         )

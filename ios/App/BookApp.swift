@@ -15,11 +15,14 @@ import WhileAway
 struct BookApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
 
-    /// The services every screen uses. The mock in every build until the live services exist
-    /// (build slice 8); `-mockInstant` and `-mockFirstRun` change how it behaves.
+    /// The services that aren't live yet (build slice 8), and without `-useLiveServices` all of
+    /// them. `-mockInstant` and `-mockFirstRun` change how it behaves.
     private let backend: MockBackend
-    /// The real server, with `-useLiveServices`. The live services will come from it.
+    /// The real server, with `-useLiveServices`.
     private let server: LiveBackend?
+    /// From the server when there is one, otherwise from the mock.
+    private let catalog: any CatalogService
+    private let library: any LibraryService
 
     /// What the reader has seen before. A first run has none, however often it's repeated, and
     /// `-emptyCache` forgets it.
@@ -76,7 +79,11 @@ struct BookApp: App {
                 )
             })
         self.backend = backend
-        server = LiveServer.requested(by: arguments)
+        let server = LiveServer.requested(by: arguments)
+        self.server = server
+        catalog = server ?? backend
+        let library: any LibraryService = server ?? backend
+        self.library = library
         let inbox = LinkInbox()
         self.inbox = inbox
         AppDependencyManager.shared.add(dependency: inbox)
@@ -85,7 +92,7 @@ struct BookApp: App {
             renders: backend, store: store, images: images, settings: settings, push: push,
             activities: ActivityKitService(tokens: backend))
         pushTokens = PushTokens(service: backend, push: push)
-        sender = EditSender(store: store, library: backend, moments: backend)
+        sender = EditSender(store: store, library: library, moments: backend)
         delegate.inbox = inbox
         delegate.pushTokens = pushTokens
         if let count = MockMoments.count(in: arguments) {
@@ -126,7 +133,10 @@ struct BookApp: App {
     private var root: some View {
         RootView(launchPath: launchPath, inbox: inbox)
             .modifier(StaysInSync(sender: sender))
-            .mockBackend(backend)
+            // Before the mock, or its own would win: the value set closest to the view is the one used.
+            .environment(\.catalogService, catalog)
+            .environment(\.libraryService, library)
             .environment(\.connectivityService, connectivity)
+            .mockBackend(backend)
     }
 }

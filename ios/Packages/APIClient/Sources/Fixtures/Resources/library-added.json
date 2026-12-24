@@ -1,0 +1,15 @@
+{
+  "book": {
+    "id": "bk_3cseerqfqb",
+    "title": "Dantes´s Inferno",
+    "authors": [
+      "Dante Alighieri"
+    ],
+    "pages": null
+  },
+  "furthest_seq": 0,
+  "progress_label": "Not started",
+  "style_id": null,
+  "added_at": "2026-12-24T07:11:30.014258Z",
+  "updated_at": "2026-12-24T07:11:30.014258Z"
+}

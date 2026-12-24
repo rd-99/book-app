@@ -8,6 +8,18 @@ extension Components.Schemas.AddToLibraryRequest {
     }
 }
 
+// Each changes one thing: what isn't sent stays as it is.
+extension Components.Schemas.LibraryBookUpdate {
+    init(progress seq: Int) {
+        self.init(furthestSeq: seq)
+    }
+
+    /// Nil is sent as an empty `style`, which goes back to the reader's default.
+    init(style styleID: StyleID?) {
+        self.init(style: .init(styleId: styleID?.rawValue))
+    }
+}
+
 extension Components.Schemas.LocateRequest {
     init(_ query: LocateQuery) {
         switch query {

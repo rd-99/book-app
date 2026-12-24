@@ -3,7 +3,7 @@ import Foundation
 import os
 
 /// The real server, for builds that use it. Each live service replaces its mock where `BookApp`
-/// hands the services out; until one exists, all this does is check that the server answers.
+/// hands the services out; the rest stay on the mock.
 enum LiveServer {
     private static let log = Logger(subsystem: "app.bookapp", category: "server")
 

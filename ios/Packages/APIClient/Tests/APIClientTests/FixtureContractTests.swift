@@ -23,6 +23,8 @@ struct FixtureContractTests {
             try roundTrip(json, Components.Schemas.BookOut.self)
         case .library:
             try roundTrip(json, Components.Schemas.LibraryOut.self)
+        case .libraryAdded, .libraryChanged:
+            try roundTrip(json, Components.Schemas.LibraryBookOut.self)
         case .locateHigh, .locateMedium, .locateLow, .locateChapter:
             try roundTrip(json, Components.Schemas.LocateOut.self)
         case .renderQueued, .renderRunning, .renderDone, .renderFailed:
