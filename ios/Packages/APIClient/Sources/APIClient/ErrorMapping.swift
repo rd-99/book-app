@@ -55,7 +55,8 @@ extension InputField {
         case "seq", "furthest_seq": self = .position
         case "style_id": self = .style
         case "tweak": self = .tweak
-        case "text":
+        // `input` is the kind of place they gave, e.g. a page number for a book without any.
+        case "text", "input":
             guard let textField else { return nil }
             self = textField
         default: return nil
