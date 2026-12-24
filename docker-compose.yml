@@ -11,7 +11,9 @@ x-backend: &backend
     BOOKAPP_DATABASE_URL: postgresql+asyncpg://bookapp:bookapp@db:5432/bookapp
     # The API serves images the worker stores, so both use one storage volume.
     BOOKAPP_STORAGE_LOCAL_ROOT: /data/storage
-    BOOKAPP_IMAGE_BASE_URL: http://localhost:${BOOKAPP_API_PORT:-8000}/img
+    # Where the app downloads images. An iPhone can't reach localhost, so name this Mac instead:
+    # `BOOKAPP_IMAGE_BASE_URL=http://<your-mac>.local:8000/img docker compose up`.
+    BOOKAPP_IMAGE_BASE_URL: ${BOOKAPP_IMAGE_BASE_URL:-http://localhost:${BOOKAPP_API_PORT:-8000}/img}
     # Fakes unless you opt in: `BOOKAPP_MODEL_ADAPTERS=real docker compose up`, with the key
     # exported in your shell. Compose passes it through; it's never written to a file here.
     BOOKAPP_MODEL_ADAPTERS: ${BOOKAPP_MODEL_ADAPTERS:-fake}
