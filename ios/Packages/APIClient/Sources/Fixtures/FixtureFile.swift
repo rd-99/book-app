@@ -7,6 +7,10 @@ package enum FixtureFile: String, CaseIterable, Sendable {
     case bookDracula = "book-dracula"
     case bookPride = "book-pride"
     case library
+    /// The reply to adding a book.
+    case libraryAdded = "library-added"
+    /// The reply to setting a book's style.
+    case libraryChanged = "library-changed"
     case locateHigh = "locate-high"
     case locateMedium = "locate-medium"
     case locateLow = "locate-low"

@@ -21,6 +21,8 @@ struct StubServer {
 
     /// What was asked, in order.
     var requests: [URLRequest] { StubProtocol.servers.withLock { $0[host]?.requests ?? [] } }
+    /// The JSON sent with each of them, without its spacing; empty for a request without any.
+    var bodies: [String] { StubProtocol.servers.withLock { $0[host]?.bodies ?? [] } }
     /// How many requests were dropped before their answer.
     var cancellations: Int { StubProtocol.servers.withLock { $0[host]?.cancellations ?? 0 } }
 
@@ -40,6 +42,7 @@ private final class StubProtocol: URLProtocol {
     struct Server {
         var answers: [StubServer.Answer]
         var requests: [URLRequest] = []
+        var bodies: [String] = []
         var cancellations = 0
     }
 
@@ -51,8 +54,10 @@ private final class StubProtocol: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url, let host = url.host() else { return }
+        let body = Self.body(of: request)
         let answer = Self.servers.withLock { servers -> StubServer.Answer? in
             servers[host]?.requests.append(request)
+            servers[host]?.bodies.append(body)
             guard let answers = servers[host]?.answers else { return nil }
             if answers.count > 1 { servers[host]?.answers.removeFirst() }
             return answers.first
@@ -71,6 +76,22 @@ private final class StubProtocol: URLProtocol {
         case .silence, nil:
             isWaiting = true
         }
+    }
+
+    /// By now a `URLSession` has turned the body into a stream.
+    private static func body(of request: URLRequest) -> String {
+        guard let stream = request.httpBodyStream else { return "" }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+            data.append(contentsOf: buffer[..<count])
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: data),
+            let compact = try? JSONSerialization.data(withJSONObject: json, options: .sortedKeys)
+        else { return String(decoding: data, as: UTF8.self) }
+        return String(decoding: compact, as: UTF8.self)
     }
 
     private var isWaiting = false

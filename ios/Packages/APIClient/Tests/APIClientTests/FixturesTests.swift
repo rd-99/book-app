@@ -48,6 +48,7 @@ struct FixturesTests {
                 "V. Letters, Lucy and Mina · p. 19", "Chapter 3 · 50% in", "Not started",
             ]
         )
+        #expect(Fixtures.library.map(\.styleOverride) == [nil, StyleID("st_watercolor"), nil])
         #expect(Fixtures.library[0].addedAt < Fixtures.library[0].updatedAt)
         #expect(Fixtures.library[2].addedAt == Fixtures.library[2].updatedAt)
     }
