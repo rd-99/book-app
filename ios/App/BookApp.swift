@@ -24,6 +24,7 @@ struct BookApp: App {
     private let catalog: any CatalogService
     private let library: any LibraryService
     private let locate: any LocateService
+    private let renders: any RenderService
 
     /// What the reader has seen before. A first run has none, however often it's repeated, and
     /// `-emptyCache` forgets it.
@@ -86,12 +87,14 @@ struct BookApp: App {
         let library: any LibraryService = server ?? backend
         self.library = library
         locate = server ?? backend
+        let renders: any RenderService = server ?? backend
+        self.renders = renders
         let inbox = LinkInbox()
         self.inbox = inbox
         AppDependencyManager.shared.add(dependency: inbox)
         notificationTaps = NotificationTaps(opening: inbox)
         watcher = RenderWatcher(
-            renders: backend, store: store, images: images, settings: settings, push: push,
+            renders: renders, store: store, images: images, settings: settings, push: push,
             activities: ActivityKitService(tokens: backend))
         pushTokens = PushTokens(service: backend, push: push)
         sender = EditSender(store: store, library: library, moments: backend)
@@ -139,6 +142,7 @@ struct BookApp: App {
             .environment(\.catalogService, catalog)
             .environment(\.libraryService, library)
             .environment(\.locateService, locate)
+            .environment(\.renderService, renders)
             .environment(\.connectivityService, connectivity)
             .mockBackend(backend)
     }

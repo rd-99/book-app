@@ -8,12 +8,18 @@ import OpenAPIRuntime
 /// A call belongs to the task that makes it, so it's cancelled when that task's screen goes away.
 public struct LiveBackend: Sendable {
     private let client: Client
+    /// How long to wait between asking how a render is going.
+    let pollDelays: [Duration]
 
     public init(server: ServerAddress) {
         self.init(server: server, session: URLSession(configuration: .api))
     }
 
-    init(server: ServerAddress, session: URLSession, token: String? = nil, retryDelays: [Duration] = Retries.delays) {
+    init(
+        server: ServerAddress, session: URLSession, token: String? = nil, retryDelays: [Duration] = Retries.delays,
+        pollDelays: [Duration] = LiveBackend.pollDelays
+    ) {
+        self.pollDelays = pollDelays
         client = Client(
             serverURL: server.url,
             configuration: Configuration(dateTranscoder: .api),

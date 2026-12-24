@@ -34,7 +34,7 @@ struct StubServer {
         }
         return LiveBackend(
             server: server, session: URLSession(configuration: configuration), token: token,
-            retryDelays: [.zero, .zero])
+            retryDelays: [.zero, .zero], pollDelays: [.milliseconds(1)])
     }
 }
 
