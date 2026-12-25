@@ -1,0 +1,80 @@
+{
+  "styles": [
+    {
+      "id": "st_romance_cover",
+      "name": "Romance cover",
+      "description": null,
+      "previews": [
+        "http://localhost:8000/img/styles/st_romance_cover-4d0ef2017e6ab594.jpg"
+      ]
+    },
+    {
+      "id": "st_anime",
+      "name": "Anime",
+      "description": null,
+      "previews": [
+        "http://localhost:8000/img/styles/st_anime-b0fedb2760d7344b.jpg"
+      ]
+    },
+    {
+      "id": "st_watercolor",
+      "name": "Watercolor",
+      "description": null,
+      "previews": [
+        "http://localhost:8000/img/styles/st_watercolor-1df5ce8e18190551.jpg"
+      ]
+    },
+    {
+      "id": "st_oil_painting",
+      "name": "Oil painting",
+      "description": null,
+      "previews": [
+        "http://localhost:8000/img/styles/st_oil_painting-c690a07e8eb1e33a.jpg"
+      ]
+    },
+    {
+      "id": "st_cinematic",
+      "name": "Cinematic",
+      "description": null,
+      "previews": [
+        "http://localhost:8000/img/styles/st_cinematic-2042dcf661515000.jpg"
+      ]
+    },
+    {
+      "id": "st_comic_ink",
+      "name": "Comic / ink",
+      "description": null,
+      "previews": [
+        "http://localhost:8000/img/styles/st_comic_ink-c3368d42195a5580.jpg"
+      ]
+    },
+    {
+      "id": "st_dark_fantasy",
+      "name": "Dark fantasy",
+      "description": null,
+      "previews": [
+        "http://localhost:8000/img/styles/st_dark_fantasy-dcc3fd5808d6b4e9.jpg"
+      ]
+    },
+    {
+      "id": "st_cozy_storybook",
+      "name": "Cozy storybook",
+      "description": null,
+      "previews": [
+        "http://localhost:8000/img/styles/st_cozy_storybook-f7e83b8688468d0e.jpg"
+      ]
+    },
+    {
+      "id": "st_vvhsse8wy0",
+      "name": "Charcoal",
+      "description": "Charcoal sketch on rough paper",
+      "previews": []
+    },
+    {
+      "id": "st_y5phf053az",
+      "name": "Woodcut",
+      "description": "Black and white woodcut print with thick lines",
+      "previews": []
+    }
+  ]
+}

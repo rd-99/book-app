@@ -22,7 +22,8 @@ extension ArtStyle {
         (presets + custom).first { $0.id == id }?.name ?? "Unknown"
     }
 
-    /// The server's built-in styles, in its order. Written out here until the API can list them.
+    /// The server's built-in styles, in its order. Written out here so they show, with their bundled
+    /// pictures, before the server has answered. A test compares them with its list.
     public static let presets: [ArtStyle] = [
         ArtStyle(id: StyleID("st_romance_cover"), name: "Romance cover"),
         ArtStyle(id: StyleID("st_anime"), name: "Anime"),

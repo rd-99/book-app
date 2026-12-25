@@ -20,6 +20,12 @@ extension Components.Schemas.LibraryBookUpdate {
     }
 }
 
+extension Components.Schemas.StyleRequest {
+    init(_ draft: StyleDraft) {
+        self.init(name: draft.name, description: draft.description)
+    }
+}
+
 extension Components.Schemas.LocateRequest {
     init(_ query: LocateQuery) {
         switch query {

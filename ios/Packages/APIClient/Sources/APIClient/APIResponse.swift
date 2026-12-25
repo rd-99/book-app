@@ -16,6 +16,11 @@ package enum APIResponse {
         try decode(Components.Schemas.LibraryOut.self, from: json).books.map(LibraryBook.init)
     }
 
+    /// The built-in styles, then the reader's own.
+    package static func styles(_ json: Data) throws -> [ArtStyle] {
+        try decode(Components.Schemas.StylesOut.self, from: json).styles.map(ArtStyle.init)
+    }
+
     package static func locateResult(_ json: Data) throws -> LocateResult {
         LocateResult(try decode(Components.Schemas.LocateOut.self, from: json))
     }

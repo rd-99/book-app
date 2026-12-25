@@ -48,6 +48,15 @@ extension LibraryBook {
     }
 }
 
+extension ArtStyle {
+    init(_ response: Components.Schemas.StyleOut) {
+        self.init(id: StyleID(response.id), name: response.name, description: response.description)
+    }
+
+    /// The server describes only the reader's own styles.
+    var isBuiltIn: Bool { description == nil }
+}
+
 extension Place {
     init(_ response: Components.Schemas.CandidateOut) {
         self.init(
