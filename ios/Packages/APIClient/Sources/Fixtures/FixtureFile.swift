@@ -11,6 +11,10 @@ package enum FixtureFile: String, CaseIterable, Sendable {
     case libraryAdded = "library-added"
     /// The reply to setting a book's style.
     case libraryChanged = "library-changed"
+    /// The built-in styles, then two of the reader's own.
+    case styles
+    /// The reply to making the first of those two.
+    case styleCreated = "style-created"
     case locateHigh = "locate-high"
     case locateMedium = "locate-medium"
     case locateLow = "locate-low"
