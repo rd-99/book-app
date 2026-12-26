@@ -6,6 +6,8 @@ import OpenAPIRuntime
 /// Carries the generated client's requests over a `URLSession`.
 struct URLSessionTransport: ClientTransport {
     let session: URLSession
+    /// For importing a book, which takes the server longer than anything else.
+    let importSession: URLSession
 
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
@@ -19,6 +21,7 @@ struct URLSessionTransport: ClientTransport {
         let base = server.percentEncodedPath
         request.path = (base.hasSuffix("/") ? String(base.dropLast()) : base) + (request.path ?? "/")
 
+        let session = operationID == Operations.ImportBook.id ? importSession : session
         let (data, response) =
             if let body {
                 try await session.upload(for: request, from: Data(collecting: body, upTo: .max))

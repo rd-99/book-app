@@ -15,6 +15,10 @@ package enum FixtureFile: String, CaseIterable, Sendable {
     case styles
     /// The reply to making the first of those two.
     case styleCreated = "style-created"
+    /// The reply to importing a new book.
+    case bookImported = "book-imported"
+    /// The reply to importing a copy-protected one.
+    case importRefused = "import-refused"
     case locateHigh = "locate-high"
     case locateMedium = "locate-medium"
     case locateLow = "locate-low"

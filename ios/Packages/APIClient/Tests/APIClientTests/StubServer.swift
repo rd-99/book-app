@@ -21,20 +21,25 @@ struct StubServer {
 
     /// What was asked, in order.
     var requests: [URLRequest] { StubProtocol.servers.withLock { $0[host]?.requests ?? [] } }
-    /// The JSON sent with each of them, without its spacing; empty for a request without any.
-    var bodies: [String] { StubProtocol.servers.withLock { $0[host]?.bodies ?? [] } }
+    /// What was sent with each of them, byte for byte; empty for a request without a body.
+    var sent: [Data] { StubProtocol.servers.withLock { $0[host]?.sent ?? [] } }
+    /// The same as text, and JSON without its spacing.
+    var bodies: [String] { sent.map(StubProtocol.compact) }
     /// How many requests were dropped before their answer.
     var cancellations: Int { StubProtocol.servers.withLock { $0[host]?.cancellations ?? 0 } }
 
     func backend(path: String = "", token: String? = nil) throws -> LiveBackend {
-        let configuration = URLSessionConfiguration.api
-        configuration.protocolClasses = [StubProtocol.self]
         guard let server = ServerAddress("http://\(host):8000\(path)", allowsLocalHTTP: true) else {
             throw URLError(.badURL)
         }
         return LiveBackend(
-            server: server, session: URLSession(configuration: configuration), token: token,
+            server: server, session: Self.session(.api), importSession: Self.session(.apiImport), token: token,
             retryDelays: [.zero, .zero], pollDelays: [.milliseconds(1)])
+    }
+
+    private static func session(_ configuration: URLSessionConfiguration) -> URLSession {
+        configuration.protocolClasses = [StubProtocol.self]
+        return URLSession(configuration: configuration)
     }
 }
 
@@ -42,7 +47,7 @@ private final class StubProtocol: URLProtocol {
     struct Server {
         var answers: [StubServer.Answer]
         var requests: [URLRequest] = []
-        var bodies: [String] = []
+        var sent: [Data] = []
         var cancellations = 0
     }
 
@@ -57,7 +62,7 @@ private final class StubProtocol: URLProtocol {
         let body = Self.body(of: request)
         let answer = Self.servers.withLock { servers -> StubServer.Answer? in
             servers[host]?.requests.append(request)
-            servers[host]?.bodies.append(body)
+            servers[host]?.sent.append(body)
             guard let answers = servers[host]?.answers else { return nil }
             if answers.count > 1 { servers[host]?.answers.removeFirst() }
             return answers.first
@@ -79,8 +84,8 @@ private final class StubProtocol: URLProtocol {
     }
 
     /// By now a `URLSession` has turned the body into a stream.
-    private static func body(of request: URLRequest) -> String {
-        guard let stream = request.httpBodyStream else { return "" }
+    private static func body(of request: URLRequest) -> Data {
+        guard let stream = request.httpBodyStream else { return Data() }
         stream.open()
         defer { stream.close() }
         var data = Data()
@@ -88,6 +93,10 @@ private final class StubProtocol: URLProtocol {
         while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
             data.append(contentsOf: buffer[..<count])
         }
+        return data
+    }
+
+    static func compact(_ data: Data) -> String {
         guard let json = try? JSONSerialization.jsonObject(with: data),
             let compact = try? JSONSerialization.data(withJSONObject: json, options: .sortedKeys)
         else { return String(decoding: data, as: UTF8.self) }

@@ -12,18 +12,20 @@ public struct LiveBackend: Sendable {
     let pollDelays: [Duration]
 
     public init(server: ServerAddress) {
-        self.init(server: server, session: URLSession(configuration: .api))
+        self.init(
+            server: server, session: URLSession(configuration: .api),
+            importSession: URLSession(configuration: .apiImport))
     }
 
     init(
-        server: ServerAddress, session: URLSession, token: String? = nil, retryDelays: [Duration] = Retries.delays,
-        pollDelays: [Duration] = LiveBackend.pollDelays
+        server: ServerAddress, session: URLSession, importSession: URLSession, token: String? = nil,
+        retryDelays: [Duration] = Retries.delays, pollDelays: [Duration] = LiveBackend.pollDelays
     ) {
         self.pollDelays = pollDelays
         client = Client(
             serverURL: server.url,
             configuration: Configuration(dateTranscoder: .api),
-            transport: URLSessionTransport(session: session),
+            transport: URLSessionTransport(session: session, importSession: importSession),
             // Outermost first: each retry has the token, and only the last answer becomes an error.
             middlewares: [BearerToken(token: token), RefusedResponses(), Retries(delays: retryDelays)]
         )
@@ -56,6 +58,14 @@ extension URLSessionConfiguration {
         configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = 15  // without a byte either way
         configuration.timeoutIntervalForResource = 300  // in all, for a large EPUB on a slow connection
+        return configuration
+    }
+
+    /// The server sends nothing while it reads an imported book: 5 s for one as long as War and
+    /// Peace and 25 s for one five times that, measured on a Mac. This leaves room for a slower server.
+    static var apiImport: URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.api
+        configuration.timeoutIntervalForRequest = 120
         return configuration
     }
 }
