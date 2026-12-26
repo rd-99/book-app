@@ -27,8 +27,13 @@ struct RefusedResponses: ClientMiddleware {
         var refusal = APIRefusal(status: response.status.code)
         if response.status == .unprocessableContent, let responseBody {
             let json = try await Data(collecting: responseBody, upTo: 1 << 20)
-            refusal.problems =
-                (try? JSONDecoder().decode(Components.Schemas.HTTPValidationError.self, from: json))?.detail ?? []
+            if operationID == Operations.ImportBook.id {
+                refusal.importReason =
+                    (try? JSONDecoder().decode(Components.Schemas.ImportRefusedOut.self, from: json))?.reason
+            } else {
+                refusal.problems =
+                    (try? JSONDecoder().decode(Components.Schemas.HTTPValidationError.self, from: json))?.detail ?? []
+            }
         }
         throw refusal
     }
@@ -39,6 +44,8 @@ struct APIRefusal: Error {
     let status: Int
     /// What was wrong with the request, for a 422.
     var problems: [Components.Schemas.ValidationError] = []
+    /// Why the server wouldn't take the reader's EPUB, for an import's 422.
+    var importReason: Components.Schemas.ImportRefusal?
 }
 
 /// Asks again when the connection drops or the server is briefly away, but only for a GET:

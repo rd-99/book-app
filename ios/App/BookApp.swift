@@ -24,6 +24,7 @@ struct BookApp: App {
     private let catalog: any CatalogService
     private let library: any LibraryService
     private let styles: any StyleService
+    private let importer: any ImportService
     private let locate: any LocateService
     private let renders: any RenderService
 
@@ -88,6 +89,7 @@ struct BookApp: App {
         let library: any LibraryService = server ?? backend
         self.library = library
         styles = server ?? backend
+        importer = server ?? backend
         locate = server ?? backend
         let renders: any RenderService = server ?? backend
         self.renders = renders
@@ -144,6 +146,7 @@ struct BookApp: App {
             .environment(\.catalogService, catalog)
             .environment(\.libraryService, library)
             .environment(\.styleService, styles)
+            .environment(\.importService, importer)
             .environment(\.locateService, locate)
             .environment(\.renderService, renders)
             .environment(\.connectivityService, connectivity)

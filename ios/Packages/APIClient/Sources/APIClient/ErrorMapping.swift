@@ -35,6 +35,7 @@ private func serviceError(for refusal: APIRefusal, textField: InputField?) -> Se
     switch refusal.status {
     case 404: return .notFound
     case 422:
+        if let reason = refusal.importReason { return .importRefused(ImportRefusal(reason)) }
         for problem in refusal.problems {
             guard let name = problem.loc.last?.value1, let field = InputField(apiName: name, textField: textField)
             else { continue }
@@ -60,6 +61,17 @@ extension InputField {
             guard let textField else { return nil }
             self = textField
         default: return nil
+        }
+    }
+}
+
+extension ImportRefusal {
+    fileprivate init(_ reason: Components.Schemas.ImportRefusal) {
+        switch reason {
+        case .notEpub: self = .notEPUB
+        case .tooLarge: self = .tooLarge
+        case .encrypted: self = .encrypted
+        case .unreadable: self = .unreadable
         }
     }
 }
