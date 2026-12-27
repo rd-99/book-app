@@ -119,6 +119,14 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/styles`.
     /// - Remark: Generated from `#/paths//v1/styles/post(createStyle)`.
     func createStyle(_ input: Operations.CreateStyle.Input) async throws -> Operations.CreateStyle.Output
+    /// Create Report
+    ///
+    /// Say an image looks wrong, and why. Sending the same report again is fine: it counts
+    /// once.
+    ///
+    /// - Remark: HTTP `POST /v1/reports`.
+    /// - Remark: Generated from `#/paths//v1/reports/post(createReport)`.
+    func createReport(_ input: Operations.CreateReport.Input) async throws -> Operations.CreateReport.Output
     /// Save Push Token
     ///
     /// Send the reader's notifications to this phone. Sending the same token again is fine.
@@ -347,6 +355,22 @@ extension APIProtocol {
         body: Operations.CreateStyle.Input.Body
     ) async throws -> Operations.CreateStyle.Output {
         try await createStyle(Operations.CreateStyle.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Create Report
+    ///
+    /// Say an image looks wrong, and why. Sending the same report again is fine: it counts
+    /// once.
+    ///
+    /// - Remark: HTTP `POST /v1/reports`.
+    /// - Remark: Generated from `#/paths//v1/reports/post(createReport)`.
+    internal func createReport(
+        headers: Operations.CreateReport.Input.Headers = .init(),
+        body: Operations.CreateReport.Input.Body
+    ) async throws -> Operations.CreateReport.Output {
+        try await createReport(Operations.CreateReport.Input(
             headers: headers,
             body: body
         ))

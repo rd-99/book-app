@@ -23,7 +23,16 @@ from adapters.storage import Bucket, LocalStorage
 from app.main import create_app
 from app.routers.renders import RenderOut
 from app.settings import Environment, Settings
-from db import LOCAL_READER_ID, LiveActivityToken, Paragraph, PushToken, Render, RenderWaiter
+from db import (
+    LOCAL_READER_ID,
+    LiveActivityToken,
+    Paragraph,
+    PushToken,
+    Render,
+    RenderWaiter,
+    Report,
+    ReportReason,
+)
 from pipeline.push import RenderPushes
 from tests.render_helpers import OTHER_STYLE_ID, STYLE_ID, add_book, delete_books
 from workers.render_worker import process_one
@@ -245,6 +254,45 @@ def test_responses_never_carry_the_prompt_or_book_text(
 )
 def test_only_stored_render_images_are_served(client: TestClient, path: str) -> None:
     assert client.get(path).status_code == 404
+
+
+# Reports that an image looks wrong (PRODUCT.md §13 "Report reasons").
+
+
+async def _reports(settings: Settings, render_id: str) -> set[tuple[str, str]]:
+    """Who reported this render, and why."""
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    try:
+        async with db.create_session_factory(engine)() as session:
+            rows = await session.scalars(select(Report).where(Report.render_id == render_id))
+            return {(row.user_id, row.reason.value) for row in rows.all()}
+    finally:
+        await engine.dispose()
+
+
+def test_each_reason_is_stored_once(client: TestClient, settings: Settings, book_id: str) -> None:
+    render_id = post(client, book_id).json()["render_id"]
+    reasons = ["wrong_moment", "character_looks_wrong", "spoiler", "something_else"]
+    assert [reason.value for reason in ReportReason] == reasons
+    for reason in [*reasons, "spoiler"]:  # the app may send one again if the answer was lost
+        sent = client.post("/v1/reports", json={"render_id": render_id, "reason": reason})
+        assert (sent.status_code, sent.content) == (204, b"")
+    assert asyncio.run(_reports(settings, render_id)) == {
+        (LOCAL_READER_ID, reason) for reason in reasons
+    }
+
+
+def test_a_report_that_makes_no_sense_isnt_stored(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    unknown = client.post("/v1/reports", json={"render_id": "rn_nope", "reason": "spoiler"})
+    assert (unknown.status_code, unknown.json()) == (404, {"detail": "render not found"})
+
+    render_id = post(client, book_id).json()["render_id"]
+    for body in ({"reason": "ugly"}, {}, {"reason": "spoiler", "note": "it gave away the end"}):
+        refused = client.post("/v1/reports", json={"render_id": render_id, **body})
+        assert refused.status_code == 422, body
+    assert asyncio.run(_reports(settings, render_id)) == set()
 
 
 # Pushes to the reader's phone (PRODUCT.md §12 "Real-time flow on the server", step 4).

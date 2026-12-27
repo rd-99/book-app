@@ -863,7 +863,7 @@ All under `/v1`, JSON, with bearer-token auth.
 | Renders | `POST /renders` `{book, seq, style, tweak}` → `{render_id, status}` (instant if cached) · `GET /renders/{id}` · `GET /renders/{id}/events` (SSE steps) · `POST /renders/{id}/regenerate` |
 | Moments | `GET /books/{book}/moments` · `PATCH /moments/{id}` (favorite, chosen variant) |
 | Styles | `GET /styles` → the presets, then the reader's own: `{id, name, description, previews}`. A preset's prompt is never returned (its `description` is null) · `POST /styles` `{name, description}` (custom). Another reader's style answers `404` anywhere one is sent, and so does a render drawn in it. |
-| Feedback | `POST /reports` `{render_id, reason}` ("This looks wrong") |
+| Feedback | `POST /reports` `{render_id, reason}` ("This looks wrong") → `204`. `reason` is `wrong_moment`, `character_looks_wrong`, `spoiler` or `something_else` (§13). The same report sent again counts once. |
 | Events | `POST /events` `{name, props}`: only for the few app-side events the server can't see (§13) |
 
 **Skipped for now:** the Cast, Edits and Looks endpoints, `describe` input to `locate`, and `update-look` (see [DEFERRED.md](DEFERRED.md) §12).

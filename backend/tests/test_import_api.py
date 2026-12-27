@@ -328,6 +328,7 @@ def everything_about(
     render = {"book_id": book_id, "seq": 5, "style_id": STYLE_ID}
     place = {"input": "chapter", "chapter_id": "c1", "point": "start"}
     activity = {"token": LIVE_ACTIVITY, "render_id": render_id}
+    report = {"render_id": render_id, "reason": "spoiler"}
     return {
         "book": client.get(f"/v1/books/{book_id}"),
         "add to library": client.post("/v1/library", json={"book_id": book_id}),
@@ -337,6 +338,7 @@ def everything_about(
         "get render": client.get(f"/v1/renders/{render_id}"),
         "regenerate": client.post(f"/v1/renders/{render_id}/regenerate"),
         "live activity": client.post("/v1/live-activity-tokens", json=activity),
+        "report": client.post("/v1/reports", json=report),
         "delete": client.delete(f"/v1/books/{book_id}"),
     }
 
@@ -378,6 +380,7 @@ def test_another_readers_book_is_a_404_everywhere_like_one_that_doesnt_exist(
             "get render": 200,
             "regenerate": 202,
             "live activity": 204,
+            "report": 204,
             "delete": 204,
         }
 
@@ -395,6 +398,8 @@ def test_deleting_an_import_removes_everything_made_from_it(
     render = client.post("/v1/renders", json={"book_id": book_id, "seq": 5, "style_id": STYLE_ID})
     draw(settings)
     render_id = render.json()["render_id"]
+    report = {"render_id": render_id, "reason": "wrong_moment"}
+    assert client.post("/v1/reports", json=report).status_code == 204
     image_url = client.get(f"/v1/renders/{render_id}").json()["image_url"]
     image_path = image_url.removeprefix(settings.image_base_url.rstrip("/"))
 
