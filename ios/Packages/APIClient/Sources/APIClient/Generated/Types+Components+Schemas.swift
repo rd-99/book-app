@@ -845,6 +845,53 @@ extension Components {
             case done = "done"
             case failed = "failed"
         }
+        /// - Remark: Generated from `#/components/schemas/ReportReason`.
+        internal enum ReportReason: String, Codable, Hashable, Sendable, CaseIterable {
+            case wrongMoment = "wrong_moment"
+            case characterLooksWrong = "character_looks_wrong"
+            case spoiler = "spoiler"
+            case somethingElse = "something_else"
+        }
+        /// - Remark: Generated from `#/components/schemas/ReportRequest`.
+        internal struct ReportRequest: Codable, Hashable, Sendable {
+            /// The image, e.g. rn_9q2m4x7f3k
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReportRequest/render_id`.
+            internal var renderId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ReportRequest/reason`.
+            internal var reason: Components.Schemas.ReportReason
+            /// Creates a new `ReportRequest`.
+            ///
+            /// - Parameters:
+            ///   - renderId: The image, e.g. rn_9q2m4x7f3k
+            ///   - reason:
+            internal init(
+                renderId: Swift.String,
+                reason: Components.Schemas.ReportReason
+            ) {
+                self.renderId = renderId
+                self.reason = reason
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case renderId = "render_id"
+                case reason
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.renderId = try container.decode(
+                    Swift.String.self,
+                    forKey: .renderId
+                )
+                self.reason = try container.decode(
+                    Components.Schemas.ReportReason.self,
+                    forKey: .reason
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "render_id",
+                    "reason"
+                ])
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/StyleOut`.
         internal struct StyleOut: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/StyleOut/id`.

@@ -469,6 +469,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/reports:
+    post:
+      tags:
+      - reports
+      summary: Create Report
+      description: 'Say an image looks wrong, and why. Sending the same report again is fine: it counts
+
+        once.'
+      operationId: createReport
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportRequest'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/push-tokens:
     post:
       tags:
@@ -1018,6 +1048,28 @@ components:
       - done
       - failed
       title: RenderStatus
+    ReportReason:
+      type: string
+      enum:
+      - wrong_moment
+      - character_looks_wrong
+      - spoiler
+      - something_else
+      title: ReportReason
+    ReportRequest:
+      properties:
+        render_id:
+          type: string
+          title: Render Id
+          description: The image, e.g. rn_9q2m4x7f3k
+        reason:
+          $ref: '#/components/schemas/ReportReason'
+      additionalProperties: false
+      type: object
+      required:
+      - render_id
+      - reason
+      title: ReportRequest
     StyleOut:
       properties:
         id:

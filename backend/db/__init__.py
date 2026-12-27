@@ -8,6 +8,7 @@ from db.model_calls import ModelCall, Step
 from db.positions import PositionInput, PositionRequest
 from db.push import LiveActivityToken, PushToken, RenderWaiter
 from db.renders import Render, RenderStatus, Style
+from db.reports import Report, ReportReason
 from db.shingles import ShingleIndex
 
 __all__ = [
@@ -27,6 +28,8 @@ __all__ = [
     "Render",
     "RenderStatus",
     "RenderWaiter",
+    "Report",
+    "ReportReason",
     "ShingleIndex",
     "Step",
     "Style",
