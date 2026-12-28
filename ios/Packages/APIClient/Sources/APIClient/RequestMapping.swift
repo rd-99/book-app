@@ -61,3 +61,20 @@ extension Components.Schemas.RenderRequest {
         )
     }
 }
+
+extension Components.Schemas.ReportRequest {
+    init(_ id: RenderID, because reason: ReportReason) {
+        self.init(renderId: id.rawValue, reason: .init(reason))
+    }
+}
+
+extension Components.Schemas.ReportReason {
+    init(_ reason: ReportReason) {
+        switch reason {
+        case .wrongMoment: self = .wrongMoment
+        case .characterLooksWrong: self = .characterLooksWrong
+        case .spoiler: self = .spoiler
+        case .somethingElse: self = .somethingElse
+        }
+    }
+}

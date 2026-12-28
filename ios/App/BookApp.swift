@@ -27,6 +27,7 @@ struct BookApp: App {
     private let importer: any ImportService
     private let locate: any LocateService
     private let renders: any RenderService
+    private let reports: any ReportService
 
     /// What the reader has seen before. A first run has none, however often it's repeated, and
     /// `-emptyCache` forgets it.
@@ -93,6 +94,7 @@ struct BookApp: App {
         locate = server ?? backend
         let renders: any RenderService = server ?? backend
         self.renders = renders
+        reports = server ?? backend
         let inbox = LinkInbox()
         self.inbox = inbox
         AppDependencyManager.shared.add(dependency: inbox)
@@ -149,6 +151,7 @@ struct BookApp: App {
             .environment(\.importService, importer)
             .environment(\.locateService, locate)
             .environment(\.renderService, renders)
+            .environment(\.reportService, reports)
             .environment(\.connectivityService, connectivity)
             .mockBackend(backend)
     }
