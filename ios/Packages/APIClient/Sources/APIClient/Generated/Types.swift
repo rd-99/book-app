@@ -119,6 +119,21 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/styles`.
     /// - Remark: Generated from `#/paths//v1/styles/post(createStyle)`.
     func createStyle(_ input: Operations.CreateStyle.Input) async throws -> Operations.CreateStyle.Output
+    /// List Moments
+    ///
+    /// The places in this book the reader has images of, each with its images.
+    ///
+    /// - Remark: HTTP `GET /v1/books/{book_id}/moments`.
+    /// - Remark: Generated from `#/paths//v1/books/{book_id}/moments/get(listMoments)`.
+    func listMoments(_ input: Operations.ListMoments.Input) async throws -> Operations.ListMoments.Output
+    /// Update Moment
+    ///
+    /// Make a Moment a favorite or not, or choose the image that stands for it. What isn't sent
+    /// stays as it is; if one part is refused, neither changes.
+    ///
+    /// - Remark: HTTP `PATCH /v1/moments/{moment_id}`.
+    /// - Remark: Generated from `#/paths//v1/moments/{moment_id}/patch(updateMoment)`.
+    func updateMoment(_ input: Operations.UpdateMoment.Input) async throws -> Operations.UpdateMoment.Output
     /// Create Report
     ///
     /// Say an image looks wrong, and why. Sending the same report again is fine: it counts
@@ -355,6 +370,39 @@ extension APIProtocol {
         body: Operations.CreateStyle.Input.Body
     ) async throws -> Operations.CreateStyle.Output {
         try await createStyle(Operations.CreateStyle.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// List Moments
+    ///
+    /// The places in this book the reader has images of, each with its images.
+    ///
+    /// - Remark: HTTP `GET /v1/books/{book_id}/moments`.
+    /// - Remark: Generated from `#/paths//v1/books/{book_id}/moments/get(listMoments)`.
+    internal func listMoments(
+        path: Operations.ListMoments.Input.Path,
+        headers: Operations.ListMoments.Input.Headers = .init()
+    ) async throws -> Operations.ListMoments.Output {
+        try await listMoments(Operations.ListMoments.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Update Moment
+    ///
+    /// Make a Moment a favorite or not, or choose the image that stands for it. What isn't sent
+    /// stays as it is; if one part is refused, neither changes.
+    ///
+    /// - Remark: HTTP `PATCH /v1/moments/{moment_id}`.
+    /// - Remark: Generated from `#/paths//v1/moments/{moment_id}/patch(updateMoment)`.
+    internal func updateMoment(
+        path: Operations.UpdateMoment.Input.Path,
+        headers: Operations.UpdateMoment.Input.Headers = .init(),
+        body: Operations.UpdateMoment.Input.Body
+    ) async throws -> Operations.UpdateMoment.Output {
+        try await updateMoment(Operations.UpdateMoment.Input(
+            path: path,
             headers: headers,
             body: body
         ))

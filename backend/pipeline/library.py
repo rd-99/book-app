@@ -22,7 +22,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from db import Book, Chapter, PageMap, UserBook
 from pipeline.books import visible_book, visible_to
 from pipeline.epub.parser import PRINT_EDITION
-from pipeline.locate import Page, chapter_at, page_at, position_label, reading_order
+from pipeline.locate import (
+    Page,
+    Place,
+    chapter_at,
+    page_at,
+    place_at,
+    position_label,
+    reading_order,
+)
 from pipeline.styles import visible_style
 
 SEARCH_LIMIT = 20
@@ -121,6 +129,14 @@ def progress_label(chapters: Sequence[Chapter], pages: Sequence[Page], seq: int)
 async def place_label(session: AsyncSession, book: Book, seq: int) -> str:
     """Where ``seq`` is, as on the Confirm card."""
     return progress_label(await _chapters(session, book.id), await _pages(session, book), seq)
+
+
+async def places(session: AsyncSession, book: Book, seqs: Sequence[int]) -> list[Place]:
+    """Where each of ``seqs`` is, in the order given."""
+    if not seqs:
+        return []
+    chapters, pages = await _chapters(session, book.id), await _pages(session, book)
+    return [place_at(chapters, seq, page_at(pages, seq)) for seq in seqs]
 
 
 async def _entry(session: AsyncSession, book: Book, row: UserBook) -> Entry:

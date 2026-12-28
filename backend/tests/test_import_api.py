@@ -143,7 +143,8 @@ def books(settings: Settings) -> list[Book]:
 
 def rows_of(settings: Settings, book_id: str) -> dict[str, int]:
     """How many rows each table still has for a book."""
-    tables = ["chapters", "paragraphs", "shingle_indexes", "user_books", "position_requests"]
+    tables = ["chapters", "paragraphs", "shingle_indexes", "user_books"]
+    tables += ["position_requests", "moments"]
 
     async def count(session: AsyncSession) -> dict[str, int]:
         counts = {"books": await session.scalar(select(func.count()).where(Book.id == book_id))}
@@ -322,9 +323,9 @@ def test_two_readers_who_import_the_same_file_each_get_their_own_book(
 
 
 def everything_about(
-    client: TestClient, book_id: str, render_id: str
+    client: TestClient, book_id: str, render_id: str, moment_id: str
 ) -> dict[str, httpx2.Response]:
-    """Every route that takes a book or a render. Delete is last."""
+    """Every route that takes a book, a render or a Moment. Delete is last."""
     render = {"book_id": book_id, "seq": 5, "style_id": STYLE_ID}
     place = {"input": "chapter", "chapter_id": "c1", "point": "start"}
     activity = {"token": LIVE_ACTIVITY, "render_id": render_id}
@@ -339,6 +340,8 @@ def everything_about(
         "regenerate": client.post(f"/v1/renders/{render_id}/regenerate"),
         "live activity": client.post("/v1/live-activity-tokens", json=activity),
         "report": client.post("/v1/reports", json=report),
+        "moments": client.get(f"/v1/books/{book_id}/moments"),
+        "change moment": client.patch(f"/v1/moments/{moment_id}", json={"favorite": True}),
         "delete": client.delete(f"/v1/books/{book_id}"),
     }
 
@@ -354,12 +357,14 @@ def test_another_readers_book_is_a_404_everywhere_like_one_that_doesnt_exist(
         )
         render_id = render.json()["render_id"]
     draw(settings)
+    with asking_as(client, OTHER_READER):
+        [moment] = client.get(f"/v1/books/{book_id}/moments").json()["moments"]
 
     # The built-in reader asks about a book that isn't theirs.
     assert search_ids(client, title) == []
     assert library_ids(client) == []
-    refused = everything_about(client, book_id, render_id)
-    missing = everything_about(client, "bk_nosuchbook", "rn_nosuchone")
+    refused = everything_about(client, book_id, render_id, moment["id"])
+    missing = everything_about(client, "bk_nosuchbook", "rn_nosuchone", "mo_nosuchone")
     for route, response in refused.items():
         assert response.status_code == 404, route
         assert response.json() == missing[route].json(), route
@@ -370,7 +375,7 @@ def test_another_readers_book_is_a_404_everywhere_like_one_that_doesnt_exist(
     with asking_as(client, OTHER_READER):
         assert search_ids(client, title) == [book_id]
         assert library_ids(client) == [book_id]
-        allowed = everything_about(client, book_id, render_id)
+        allowed = everything_about(client, book_id, render_id, moment["id"])
         assert {route: response.status_code for route, response in allowed.items()} == {
             "book": 200,
             "add to library": 200,
@@ -381,6 +386,8 @@ def test_another_readers_book_is_a_404_everywhere_like_one_that_doesnt_exist(
             "regenerate": 202,
             "live activity": 204,
             "report": 204,
+            "moments": 200,
+            "change moment": 200,
             "delete": 204,
         }
 
@@ -410,6 +417,7 @@ def test_deleting_an_import_removes_everything_made_from_it(
         "shingle_indexes": 1,
         "user_books": 1,
         "position_requests": 1,
+        "moments": 1,
         "renders": 1,
     }
     assert len(stored_files(tmp_path)) == 2  # the EPUB and the image
@@ -426,6 +434,30 @@ def test_deleting_an_import_removes_everything_made_from_it(
     assert client.get(f"/v1/renders/{render_id}").status_code == 404
     assert client.get(f"/img{image_path}").status_code == 404
     assert client.delete(f"/v1/books/{book_id}").status_code == 404
+
+
+def test_two_readers_of_a_shelf_book_each_have_their_own_moments(
+    client: TestClient, settings: Settings, tag: str, add_to_shelf: Callable[[bytes], str]
+) -> None:
+    book_id = add_to_shelf(book_epub(tag))
+    asked = {"book_id": book_id, "seq": 5, "style_id": STYLE_ID}
+    mine = client.post("/v1/renders", json=asked).json()["render_id"]
+    draw(settings)
+    url = f"/v1/books/{book_id}/moments"
+    [moment] = client.get(url).json()["moments"]
+    client.patch(f"/v1/moments/{moment['id']}", json={"favorite": True})
+
+    with asking_as(client, OTHER_READER):
+        assert client.get(url).json() == {"moments": []}
+        # The same image, already drawn: theirs from when they asked for it.
+        assert client.post("/v1/renders", json=asked).json()["render_id"] == mine
+        [theirs] = client.get(url).json()["moments"]
+        refused = client.patch(f"/v1/moments/{moment['id']}", json={"favorite": False})
+    assert refused.status_code == 404
+    assert (theirs["shown_render_id"], theirs["favorite"]) == (mine, False)
+    assert theirs["id"] != moment["id"]
+    assert theirs["images"][0]["drawn_at"] > moment["images"][0]["drawn_at"]
+    assert client.get(url).json()["moments"][0]["favorite"] is True
 
 
 def test_a_shelf_book_cant_be_deleted(

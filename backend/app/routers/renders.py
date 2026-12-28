@@ -17,6 +17,7 @@ from app.routers.errors import NOT_FOUND
 from app.settings import Settings
 from db import Render, RenderStatus
 from pipeline.books import visible_book
+from pipeline.moments import keep_render
 from pipeline.push import notify_when_ready
 from pipeline.render import (
     MAX_TWEAK_LENGTH,
@@ -57,10 +58,14 @@ class RenderOut(BaseModel):
     image_url: str | None = Field(description="Set once status is done")
 
 
+def image_url(render: Render, settings: Settings) -> str | None:
+    """Where the image is; none until it's drawn."""
+    if render.image_key is None:
+        return None
+    return f"{settings.image_base_url.rstrip('/')}/{render.image_key}"
+
+
 def _out(render: Render, settings: Settings) -> RenderOut:
-    image_url = None
-    if render.image_key is not None:
-        image_url = f"{settings.image_base_url.rstrip('/')}/{render.image_key}"
     return RenderOut(
         render_id=render.id,
         book_id=render.book_id,
@@ -69,7 +74,7 @@ def _out(render: Render, settings: Settings) -> RenderOut:
         tweak=render.tweak,
         variant=render.variant,
         status=render.status,
-        image_url=image_url,
+        image_url=image_url(render, settings),
     )
 
 
@@ -100,6 +105,7 @@ async def create_render(  # noqa: PLR0913, PLR0917 - mostly dependencies
         await visible_book(session, reader, body.book_id)
         await visible_style(session, reader, body.style_id)
         render = await request_render(session, models, moment)
+        await keep_render(session, reader, render)
     except UnknownBookError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "book not found") from None
     except UnknownStyleError:
@@ -144,6 +150,7 @@ async def regenerate_render(  # noqa: PLR0913, PLR0917 - mostly dependencies
     try:
         await visible_render(session, reader, render_id)
         render = await regenerate(session, models, render_id)
+        await keep_render(session, reader, render)
     except (UnknownRenderError, UnknownBookError, UnknownStyleError):
         # The book or style can only vanish if it was removed after this render was made.
         raise HTTPException(status.HTTP_404_NOT_FOUND, "render not found") from None

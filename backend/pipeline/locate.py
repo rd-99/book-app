@@ -163,7 +163,7 @@ def position_label(chapter: Chapter, seq: int, page: str | None) -> str:
     return f"{chapter_name(chapter)} · {percent}% in"
 
 
-def _place(chapters: Sequence[Chapter], seq: int, page: str | None) -> Place:
+def place_at(chapters: Sequence[Chapter], seq: int, page: str | None) -> Place:
     chapter = chapter_at(chapters, seq)
     return Place(
         seq=seq,
@@ -181,7 +181,7 @@ def _matched_place(
     # The cutoff is the last matched paragraph, which often runs over onto the next page. The
     # page to show is the one the reader photographed: where the paragraph before it sits.
     shown = max(candidate.first_seq, candidate.last_seq - 1)
-    return _place(chapters, candidate.last_seq, page_at(pages, shown))
+    return place_at(chapters, candidate.last_seq, page_at(pages, shown))
 
 
 def _stored(seq: int, candidate: Candidate | None = None) -> dict[str, Any]:
@@ -221,7 +221,7 @@ async def locate(
         if book.page_source is None:
             raise NoPageListError(book_id)
         page, seq = page_cutoff(pages, where.text, chapters)
-        band, places, stored = Confidence.HIGH, (_place(chapters, seq, page),), [_stored(seq)]
+        band, places, stored = Confidence.HIGH, (place_at(chapters, seq, page),), [_stored(seq)]
     elif where.input is PositionInput.CHAPTER:
         chapter = next((c for c in chapters if c.id == where.chapter_id), None)
         if chapter is None or where.point is None:
@@ -229,7 +229,7 @@ async def locate(
         seq = chapter_point(chapter, where.point)
         # Coarse, so it's always confirmed (§7): medium, never high.
         band = Confidence.MEDIUM
-        places, stored = (_place(chapters, seq, page_at(pages, seq)),), [_stored(seq)]
+        places, stored = (place_at(chapters, seq, page_at(pages, seq)),), [_stored(seq)]
         raw_text = f"{chapter.id} {where.point}"
     else:
         try:
