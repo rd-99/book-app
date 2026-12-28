@@ -9,6 +9,7 @@ import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -254,6 +255,86 @@ def test_responses_never_carry_the_prompt_or_book_text(
 )
 def test_only_stored_render_images_are_served(client: TestClient, path: str) -> None:
     assert client.get(path).status_code == 404
+
+
+# Moments (PRODUCT.md §11 "Screens", §12 "API surface").
+
+
+def moments(client: TestClient, book_id: str) -> list[dict[str, Any]]:
+    response = client.get(f"/v1/books/{book_id}/moments")
+    assert response.status_code == 200
+    assert not BOOK_WORD.search(response.text)
+    return response.json()["moments"]
+
+
+def test_a_readers_images_are_kept_as_moments_in_story_order(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    late = post(client, book_id, seq=15).json()["render_id"]
+    assert moments(client, book_id) == []  # nothing to show until an image is done
+    asyncio.run(_work(settings))
+    early = post(client, book_id, seq=3).json()["render_id"]
+    asyncio.run(_work(settings))
+    tweaked = post(client, book_id, seq=15, tweak="Make it  night").json()["render_id"]
+    asyncio.run(_work(settings))
+    again = client.post(f"/v1/renders/{late}/regenerate").json()["render_id"]
+    asyncio.run(_work(settings))
+    post(client, book_id, seq=15)  # an image they already have
+    post(client, book_id, seq=15, tweak="add rain")  # still in the queue
+
+    first, second = moments(client, book_id)
+    assert (first["seq"], second["seq"]) == (3, 15)
+    assert [moment["chapter"] for moment in (first, second)] == [
+        {"id": "c1", "order": 1, "title": "Chapter 1"},
+        {"id": "c2", "order": 2, "title": "Chapter 2"},
+    ]
+    assert (second["label"], second["page"]) == ("Chapter 2 · 50% in", None)
+    assert [image["render_id"] for image in first["images"]] == [early]
+    assert [
+        (image["render_id"], image["tweak"], image["variant"]) for image in second["images"]
+    ] == [(late, None, 0), (tweaked, "make it night", 0), (again, None, 1)]
+    for image in [*first["images"], *second["images"]]:
+        render = client.get(f"/v1/renders/{image['render_id']}").json()
+        assert image["image_url"] == render["image_url"]
+    assert (second["shown_render_id"], second["favorite"]) == (late, False)
+
+    prompt, paragraphs = asyncio.run(_server_side(settings, late))
+    body = client.get(f"/v1/books/{book_id}/moments").text
+    assert prompt
+    assert prompt not in body
+    assert not any(paragraph in body for paragraph in paragraphs)
+
+
+def test_a_reader_changes_a_moment(client: TestClient, settings: Settings, book_id: str) -> None:
+    first = post(client, book_id).json()["render_id"]
+    second = post(client, book_id, tweak="make it night").json()["render_id"]
+    elsewhere = post(client, book_id, seq=3).json()["render_id"]
+    asyncio.run(_work(settings))
+    queued = post(client, book_id, tweak="add rain").json()["render_id"]
+    [_, moment] = moments(client, book_id)
+    url = f"/v1/moments/{moment['id']}"
+
+    liked = client.patch(url, json={"favorite": True})
+    assert (liked.status_code, liked.json()) == (200, moment | {"favorite": True})
+    chosen = client.patch(url, json={"shown_render_id": second})
+    assert chosen.json() == moment | {"favorite": True, "shown_render_id": second}
+    assert moments(client, book_id)[1] == chosen.json()
+
+    for refused in (elsewhere, queued, "rn_nope"):
+        response = client.patch(url, json={"favorite": False, "shown_render_id": refused})
+        assert response.status_code == 422, refused
+        assert response.json()["detail"][0]["loc"] == ["body", "shown_render_id"]
+    assert client.patch(url, json={}).status_code == 422
+    assert moments(client, book_id)[1] == chosen.json()  # a refusal changes nothing
+
+    both = client.patch(url, json={"favorite": False, "shown_render_id": first})
+    assert both.json() == moment
+
+
+def test_a_moment_thats_not_there_is_a_404(client: TestClient) -> None:
+    unknown = client.patch("/v1/moments/mo_nope", json={"favorite": True})
+    assert (unknown.status_code, unknown.json()) == (404, {"detail": "moment not found"})
+    assert client.get("/v1/books/bk_nope/moments").status_code == 404
 
 
 # Reports that an image looks wrong (PRODUCT.md §13 "Report reasons").

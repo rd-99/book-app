@@ -469,6 +469,81 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/books/{book_id}/moments:
+    get:
+      tags:
+      - moments
+      summary: List Moments
+      description: The places in this book the reader has images of, each with its images.
+      operationId: listMoments
+      parameters:
+      - name: book_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Book Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MomentsOut'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/moments/{moment_id}:
+    patch:
+      tags:
+      - moments
+      summary: Update Moment
+      description: 'Make a Moment a favorite or not, or choose the image that stands for it. What isn''t
+        sent
+
+        stays as it is; if one part is refused, neither changes.'
+      operationId: updateMoment
+      parameters:
+      - name: moment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Moment Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MomentUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MomentOut'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/reports:
     post:
       tags:
@@ -927,6 +1002,119 @@ components:
       required:
       - input
       title: LocateRequest
+    MomentImageOut:
+      properties:
+        render_id:
+          type: string
+          title: Render Id
+        style_id:
+          type: string
+          title: Style Id
+        tweak:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Tweak
+          description: 'As used: lowercased, whitespace collapsed'
+        variant:
+          type: integer
+          title: Variant
+          description: 0 for the first image; Regenerate adds 1, 2, …
+        image_url:
+          type: string
+          title: Image Url
+        drawn_at:
+          type: string
+          format: date-time
+          title: Drawn At
+          description: When the reader first had it
+      type: object
+      required:
+      - render_id
+      - style_id
+      - tweak
+      - variant
+      - image_url
+      - drawn_at
+      title: MomentImageOut
+    MomentOut:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: e.g. mo_7f3k9q2m4x
+        book_id:
+          type: string
+          title: Book Id
+        seq:
+          type: integer
+          title: Seq
+          description: The position its images were asked for at
+        label:
+          type: string
+          title: Label
+          description: Where that is, e.g. '12. The Masquerade · p. 214'
+        chapter:
+          $ref: '#/components/schemas/ChapterOut'
+        page:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Page
+          description: The print page, when the book has page numbers
+        favorite:
+          type: boolean
+          title: Favorite
+        shown_render_id:
+          type: string
+          title: Shown Render Id
+          description: 'The image that stands for it: the reader''s choice, or else its first'
+        images:
+          items:
+            $ref: '#/components/schemas/MomentImageOut'
+          type: array
+          title: Images
+          description: Finished ones, oldest first; never empty
+      type: object
+      required:
+      - id
+      - book_id
+      - seq
+      - label
+      - chapter
+      - page
+      - favorite
+      - shown_render_id
+      - images
+      title: MomentOut
+    MomentUpdate:
+      properties:
+        favorite:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Favorite
+        shown_render_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Shown Render Id
+          description: One of the Moment's images, to stand for it
+      additionalProperties: false
+      type: object
+      title: MomentUpdate
+    MomentsOut:
+      properties:
+        moments:
+          items:
+            $ref: '#/components/schemas/MomentOut'
+          type: array
+          title: Moments
+          description: In the order of the story
+      type: object
+      required:
+      - moments
+      title: MomentsOut
     PositionInput:
       type: string
       enum:

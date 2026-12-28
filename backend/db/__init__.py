@@ -5,6 +5,7 @@ from db.catalog import Book, BookStatus, Chapter, Ownership, PageMap, Paragraph
 from db.engine import create_engine, create_session_factory, ping
 from db.library import LOCAL_READER_ID, User, UserBook
 from db.model_calls import ModelCall, Step
+from db.moments import Moment, MomentRender
 from db.positions import PositionInput, PositionRequest
 from db.push import LiveActivityToken, PushToken, RenderWaiter
 from db.renders import Render, RenderStatus, Style
@@ -19,6 +20,8 @@ __all__ = [
     "Chapter",
     "LiveActivityToken",
     "ModelCall",
+    "Moment",
+    "MomentRender",
     "Ownership",
     "PageMap",
     "Paragraph",

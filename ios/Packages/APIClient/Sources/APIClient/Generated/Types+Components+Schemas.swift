@@ -636,6 +636,193 @@ extension Components {
                 ])
             }
         }
+        /// - Remark: Generated from `#/components/schemas/MomentImageOut`.
+        internal struct MomentImageOut: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MomentImageOut/render_id`.
+            internal var renderId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MomentImageOut/style_id`.
+            internal var styleId: Swift.String
+            /// As used: lowercased, whitespace collapsed
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentImageOut/tweak`.
+            internal var tweak: Swift.String?
+            /// 0 for the first image; Regenerate adds 1, 2, …
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentImageOut/variant`.
+            internal var variant: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/MomentImageOut/image_url`.
+            internal var imageUrl: Swift.String
+            /// When the reader first had it
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentImageOut/drawn_at`.
+            internal var drawnAt: Foundation.Date
+            /// Creates a new `MomentImageOut`.
+            ///
+            /// - Parameters:
+            ///   - renderId:
+            ///   - styleId:
+            ///   - tweak: As used: lowercased, whitespace collapsed
+            ///   - variant: 0 for the first image; Regenerate adds 1, 2, …
+            ///   - imageUrl:
+            ///   - drawnAt: When the reader first had it
+            internal init(
+                renderId: Swift.String,
+                styleId: Swift.String,
+                tweak: Swift.String? = nil,
+                variant: Swift.Int,
+                imageUrl: Swift.String,
+                drawnAt: Foundation.Date
+            ) {
+                self.renderId = renderId
+                self.styleId = styleId
+                self.tweak = tweak
+                self.variant = variant
+                self.imageUrl = imageUrl
+                self.drawnAt = drawnAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case renderId = "render_id"
+                case styleId = "style_id"
+                case tweak
+                case variant
+                case imageUrl = "image_url"
+                case drawnAt = "drawn_at"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MomentOut`.
+        internal struct MomentOut: Codable, Hashable, Sendable {
+            /// e.g. mo_7f3k9q2m4x
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentOut/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MomentOut/book_id`.
+            internal var bookId: Swift.String
+            /// The position its images were asked for at
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentOut/seq`.
+            internal var seq: Swift.Int
+            /// Where that is, e.g. '12. The Masquerade · p. 214'
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentOut/label`.
+            internal var label: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MomentOut/chapter`.
+            internal var chapter: Components.Schemas.ChapterOut
+            /// The print page, when the book has page numbers
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentOut/page`.
+            internal var page: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MomentOut/favorite`.
+            internal var favorite: Swift.Bool
+            /// The image that stands for it: the reader's choice, or else its first
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentOut/shown_render_id`.
+            internal var shownRenderId: Swift.String
+            /// Finished ones, oldest first; never empty
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentOut/images`.
+            internal var images: [Components.Schemas.MomentImageOut]
+            /// Creates a new `MomentOut`.
+            ///
+            /// - Parameters:
+            ///   - id: e.g. mo_7f3k9q2m4x
+            ///   - bookId:
+            ///   - seq: The position its images were asked for at
+            ///   - label: Where that is, e.g. '12. The Masquerade · p. 214'
+            ///   - chapter:
+            ///   - page: The print page, when the book has page numbers
+            ///   - favorite:
+            ///   - shownRenderId: The image that stands for it: the reader's choice, or else its first
+            ///   - images: Finished ones, oldest first; never empty
+            internal init(
+                id: Swift.String,
+                bookId: Swift.String,
+                seq: Swift.Int,
+                label: Swift.String,
+                chapter: Components.Schemas.ChapterOut,
+                page: Swift.String? = nil,
+                favorite: Swift.Bool,
+                shownRenderId: Swift.String,
+                images: [Components.Schemas.MomentImageOut]
+            ) {
+                self.id = id
+                self.bookId = bookId
+                self.seq = seq
+                self.label = label
+                self.chapter = chapter
+                self.page = page
+                self.favorite = favorite
+                self.shownRenderId = shownRenderId
+                self.images = images
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case bookId = "book_id"
+                case seq
+                case label
+                case chapter
+                case page
+                case favorite
+                case shownRenderId = "shown_render_id"
+                case images
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MomentUpdate`.
+        internal struct MomentUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MomentUpdate/favorite`.
+            internal var favorite: Swift.Bool?
+            /// One of the Moment's images, to stand for it
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentUpdate/shown_render_id`.
+            internal var shownRenderId: Swift.String?
+            /// Creates a new `MomentUpdate`.
+            ///
+            /// - Parameters:
+            ///   - favorite:
+            ///   - shownRenderId: One of the Moment's images, to stand for it
+            internal init(
+                favorite: Swift.Bool? = nil,
+                shownRenderId: Swift.String? = nil
+            ) {
+                self.favorite = favorite
+                self.shownRenderId = shownRenderId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case favorite
+                case shownRenderId = "shown_render_id"
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.favorite = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .favorite
+                )
+                self.shownRenderId = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .shownRenderId
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "favorite",
+                    "shown_render_id"
+                ])
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MomentsOut`.
+        internal struct MomentsOut: Codable, Hashable, Sendable {
+            /// In the order of the story
+            ///
+            /// - Remark: Generated from `#/components/schemas/MomentsOut/moments`.
+            internal var moments: [Components.Schemas.MomentOut]
+            /// Creates a new `MomentsOut`.
+            ///
+            /// - Parameters:
+            ///   - moments: In the order of the story
+            internal init(moments: [Components.Schemas.MomentOut]) {
+                self.moments = moments
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case moments
+            }
+        }
         /// How the reader said where they are (§7 "Resolving a position").
         ///
         /// - Remark: Generated from `#/components/schemas/PositionInput`.
