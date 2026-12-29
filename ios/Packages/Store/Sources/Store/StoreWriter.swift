@@ -312,6 +312,26 @@ actor StoreWriter {
         try modelContext.fetch(FetchDescriptor<PendingEdit>(predicate: #Predicate { $0.key == key })).first
     }
 
+    // MARK: What only the app sees
+
+    func save(_ event: AppEvent) throws {
+        modelContext.insert(PendingEvent(event))
+        try modelContext.save()
+    }
+
+    func unsentEvents() throws -> [AppEvent] {
+        try modelContext.fetch(FetchDescriptor<PendingEvent>(sortBy: [SortDescriptor(\.occurredAt)]))
+            .compactMap(\.event)
+    }
+
+    func settle(_ event: AppEvent) throws {
+        let id = event.id
+        for sent in try modelContext.fetch(FetchDescriptor<PendingEvent>(predicate: #Predicate { $0.id == id })) {
+            modelContext.delete(sent)
+        }
+        try modelContext.save()
+    }
+
     // MARK: Everything
 
     func wipe() throws {
@@ -320,6 +340,7 @@ actor StoreWriter {
         try modelContext.delete(model: CachedBook.self)
         try modelContext.delete(model: CachedStyle.self)
         try modelContext.delete(model: PendingEdit.self)
+        try modelContext.delete(model: PendingEvent.self)
         try modelContext.save()
     }
 }

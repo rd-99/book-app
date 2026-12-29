@@ -40,6 +40,13 @@ public protocol LocalStore: Sendable {
     /// Forgets a change that's been dealt with, unless the same thing was changed again meanwhile.
     func settle(_ unsent: UnsentEdit) async throws
 
+    /// Keeps something only the app saw, to send to the server.
+    func save(_ event: AppEvent) async throws
+    /// What the server hasn't been told yet, oldest first.
+    func unsentEvents() async throws -> [AppEvent]
+    /// Forgets one that's been dealt with.
+    func settle(_ event: AppEvent) async throws
+
     /// Forgets everything.
     func wipe() async throws
 }

@@ -11,7 +11,7 @@ import os
 ///
 /// A cancelled call throws `CancellationError`, never a `ServiceError`.
 public actor MockBackend: CatalogService, LibraryService, ImportService, LocateService, RenderService,
-    ReportService, StyleService, MomentService, PushTokenService
+    ReportService, StyleService, MomentService, EventService, PushTokenService
 {
     /// The one the app and previews share when nothing else is injected.
     public static let shared = MockBackend()
@@ -265,6 +265,13 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
 
     public func setShownImage(of id: ServerMomentID, to renderID: RenderID) async throws {
         try await answer(.setShownImage)
+    }
+
+    // MARK: EventService
+
+    public func send(_ event: AppEvent) async throws {
+        try await answer(.sendEvent)
+        Self.log.info("Got an event: \(String(describing: event.kind), privacy: .public)")
     }
 
     // MARK: PushTokenService

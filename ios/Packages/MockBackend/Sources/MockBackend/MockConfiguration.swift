@@ -122,6 +122,6 @@ public struct MockConfiguration: Sendable {
         case search, details, books, add, setProgress, setStyle, importBook, locate
         case customStyles, createStyle
         case createRender, render, renderEvents, regenerate, report, moments, setFavorite, setShownImage
-        case sendPushToken, sendLiveActivityToken
+        case sendEvent, sendPushToken, sendLiveActivityToken
     }
 }

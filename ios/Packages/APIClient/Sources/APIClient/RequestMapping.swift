@@ -89,3 +89,14 @@ extension Components.Schemas.ReportReason {
         }
     }
 }
+
+extension Components.Schemas.EventRequest {
+    init(_ event: AppEvent) {
+        switch event.kind {
+        case .momentOpenedOffline(let momentID):
+            self.init(
+                id: event.id.uuidString, name: .momentOpenedOffline, occurredAt: event.occurredAt,
+                props: .init(bookId: momentID.bookID.rawValue, seq: momentID.seq))
+        }
+    }
+}

@@ -30,6 +30,8 @@ import Store
     @ObservationIgnored var watcher: (any RenderWatching)?
 
     private var shown: Set<MomentTake.ID> = []
+    /// Whether it's still to be counted as opened offline, if it was: images kept on the phone, once.
+    @ObservationIgnored private var isOpeningUncounted = false
     /// Requests the server hasn't answered. The model owns them, not the screen, so going to the
     /// background doesn't drop one: asking for a variant twice would draw two.
     @ObservationIgnored private var requests: [MomentTake.ID: Task<Render, any Error>] = [:]
@@ -67,6 +69,7 @@ import Store
         }
         // The reader has seen them before, so none of them is news.
         self.shown = Set(allTakes.map(\.id))
+        isOpeningUncounted = true
     }
 
     /// Nil for an existing image until the server has answered.
@@ -89,6 +92,18 @@ import Store
 
     /// The take being drawn in this style, if one is.
     var drawing: MomentTake? { takes.first(where: \.isDrawing) }
+
+    /// Counts the Moment as opened offline, if it was. The server can't see that: nothing is asked of it.
+    ///
+    /// Asks for the connection itself, because just after launch `isOnline` is only assumed.
+    func countIfOpenedOffline(with connectivity: any ConnectivityService, keepingIn store: any LocalStore) async {
+        guard isOpeningUncounted, let momentID else { return }
+        let openedAt = Date.now
+        guard let isOnline = await connectivity.current() else { return }
+        isOpeningUncounted = false
+        guard !isOnline else { return }
+        try? await store.save(AppEvent(.momentOpenedOffline(momentID), occurredAt: openedAt))
+    }
 
     // MARK: Drawing
 

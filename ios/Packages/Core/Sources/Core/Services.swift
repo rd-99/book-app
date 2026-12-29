@@ -65,3 +65,8 @@ public protocol ReportService: Sendable {
     /// Says an image looks wrong. Nobody reviews it; it's counted to see what to improve.
     func report(_ id: RenderID, because reason: ReportReason) async throws
 }
+
+public protocol EventService: Sendable {
+    /// Sends something only the app can see. Sending it again is fine: it counts once.
+    func send(_ event: AppEvent) async throws
+}

@@ -13,6 +13,7 @@ struct MomentScreen: View {
     @Environment(\.renderWatcher) private var watcher
     @Environment(\.pushService) private var push
     @Environment(\.settingsStore) private var settings
+    @Environment(\.connectivityService) private var connectivity
     @Environment(\.isOnline) private var isOnline
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -73,6 +74,7 @@ struct MomentScreen: View {
             }
         }
         .onChange(of: isOnline, initial: true) { _, isOnline in model.isOnline = isOnline }
+        .task { await model.countIfOpenedOffline(with: connectivity, keepingIn: store) }
         .task(id: connection) {
             model.watcher = watcher
             if connection.isOpen { await model.follow(with: renderService, keepingIn: store) }

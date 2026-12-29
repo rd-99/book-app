@@ -5,9 +5,10 @@ import SwiftData
 import SwiftUI
 
 /// Tells every screen whether there's a connection, and while there is one, sends the reader's
-/// unsent changes and refreshes their styles.
+/// unsent changes and what only the app saw, and refreshes their styles.
 struct StaysInSync: ViewModifier {
     @Query private var unsent: [PendingEdit]
+    @Query private var unsentEvents: [PendingEvent]
     @Environment(\.connectivityService) private var connectivity
     @Environment(\.styleService) private var styleService
     @Environment(\.localStore) private var store
@@ -28,13 +29,14 @@ struct StaysInSync: ViewModifier {
             }
     }
 
-    /// Changes with each edit, and when the connection or the app comes back: the times to send.
+    /// Changes with each edit or event, and when the connection or the app comes back: the times to send.
     private var attempt: Attempt {
-        Attempt(canSend: isOnline && scenePhase == .active && !unsent.isEmpty, edits: Set(unsent.map(\.revision)))
+        let waiting = Set(unsent.map(\.revision) + unsentEvents.map(\.id))
+        return Attempt(canSend: isOnline && scenePhase == .active && !waiting.isEmpty, waiting: waiting)
     }
 
     private struct Attempt: Hashable {
         let canSend: Bool
-        let edits: Set<UUID>
+        let waiting: Set<UUID>
     }
 }
