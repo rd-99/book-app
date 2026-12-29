@@ -840,7 +840,7 @@ No app update is needed, because the app only knows the domain names.
 ### Data stores (simple path, revised 2026-12-07)
 | Store | What lives there |
 |---|---|
-| **Postgres** | Catalog (Book, Chapter, Paragraph, PageMap), shingle index, users and devices, UserBook (progress), PositionRequest, Style, Render, Moment (one per reader and place, with the renders they asked for there), Report, jobs, cost records. A Book has an `ownership` (2026-12-21): `public` for a shelf book, with the `source_site` and `source_url` its file was downloaded from, or `private` for a BYOB book, with the importing reader as its `owner` (§7). |
+| **Postgres** | Catalog (Book, Chapter, Paragraph, PageMap), shingle index, users and devices, UserBook (progress), PositionRequest, Style, Render, Moment (one per reader and place, with the renders they asked for there), Report, Event, jobs, cost records. A Book has an `ownership` (2026-12-21): `public` for a shelf book, with the `source_site` and `source_url` its file was downloaded from, or `private` for a BYOB book, with the importing reader as its `owner` (§7). |
 | **Object storage (private)** | Original EPUBs, shelf and imported alike |
 | **Object storage + CDN (images)** | Renders at **content-addressed, unguessable paths** (`/img/<render_key>.webp`), so identical renders share one file and the CDN caches it forever. Several sizes are served: thumbnail, screen and full. |
 
@@ -864,7 +864,7 @@ All under `/v1`, JSON, with bearer-token auth.
 | Moments | `GET /books/{book}/moments` → the places in the book I have finished images of, in the order of the story: `{id, book_id, seq, label, chapter, page, favorite, shown_render_id, images: [{render_id, style_id, tweak, variant, image_url, drawn_at}]}` · `PATCH /moments/{id}` `{favorite?, shown_render_id?}` (the image that stands for it; until I choose, the first). `POST /renders` and regenerate make the Moment. |
 | Styles | `GET /styles` → the presets, then the reader's own: `{id, name, description, previews}`. A preset's prompt is never returned (its `description` is null) · `POST /styles` `{name, description}` (custom). Another reader's style answers `404` anywhere one is sent, and so does a render drawn in it. |
 | Feedback | `POST /reports` `{render_id, reason}` ("This looks wrong") → `204`. `reason` is `wrong_moment`, `character_looks_wrong`, `spoiler` or `something_else` (§13). The same report sent again counts once. |
-| Events | `POST /events` `{name, props}`: only for the few app-side events the server can't see (§13) |
+| Events | `POST /events` `{id, name, occurred_at, props}` → `204`: only for the few app-side events the server can't see (§13). The one `name` is `moment_opened_offline` (a Moment opened from the phone's cache with no connection), with `props` `{book_id, seq}`: the app may not know the Moment's ID yet. Any other name, prop or missing field is a `422`, and so is a `seq` that isn't in the book. Events can arrive late, so `occurred_at` is when it happened, by the phone's clock with its time zone, and the server stores when it arrived beside it. `id` is a UUID the app makes when it happens and keeps when it sends the event again, so it counts once. After a `404` (the book is gone) or a `422`, the app drops the event: sending it again can't work. |
 
 **Skipped for now:** the Cast, Edits and Looks endpoints, `describe` input to `locate`, and `update-look` (see [DEFERRED.md](DEFERRED.md) §12).
 

@@ -12,6 +12,7 @@ import zipfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import uuid4
 
 import httpx2
 import pytest
@@ -144,7 +145,7 @@ def books(settings: Settings) -> list[Book]:
 def rows_of(settings: Settings, book_id: str) -> dict[str, int]:
     """How many rows each table still has for a book."""
     tables = ["chapters", "paragraphs", "shingle_indexes", "user_books"]
-    tables += ["position_requests", "moments"]
+    tables += ["position_requests", "moments", "events"]
 
     async def count(session: AsyncSession) -> dict[str, int]:
         counts = {"books": await session.scalar(select(func.count()).where(Book.id == book_id))}
@@ -322,6 +323,16 @@ def test_two_readers_who_import_the_same_file_each_get_their_own_book(
 # Who can see it
 
 
+def opened_offline(book_id: str) -> dict[str, object]:
+    """An app event about a book."""
+    return {
+        "id": str(uuid4()),
+        "name": "moment_opened_offline",
+        "occurred_at": "2026-12-28T21:15:00Z",
+        "props": {"book_id": book_id, "seq": 5},
+    }
+
+
 def everything_about(
     client: TestClient, book_id: str, render_id: str, moment_id: str
 ) -> dict[str, httpx2.Response]:
@@ -340,6 +351,7 @@ def everything_about(
         "regenerate": client.post(f"/v1/renders/{render_id}/regenerate"),
         "live activity": client.post("/v1/live-activity-tokens", json=activity),
         "report": client.post("/v1/reports", json=report),
+        "event": client.post("/v1/events", json=opened_offline(book_id)),
         "moments": client.get(f"/v1/books/{book_id}/moments"),
         "change moment": client.patch(f"/v1/moments/{moment_id}", json={"favorite": True}),
         "delete": client.delete(f"/v1/books/{book_id}"),
@@ -386,6 +398,7 @@ def test_another_readers_book_is_a_404_everywhere_like_one_that_doesnt_exist(
             "regenerate": 202,
             "live activity": 204,
             "report": 204,
+            "event": 204,
             "moments": 200,
             "change moment": 200,
             "delete": 204,
@@ -407,6 +420,7 @@ def test_deleting_an_import_removes_everything_made_from_it(
     render_id = render.json()["render_id"]
     report = {"render_id": render_id, "reason": "wrong_moment"}
     assert client.post("/v1/reports", json=report).status_code == 204
+    assert client.post("/v1/events", json=opened_offline(book_id)).status_code == 204
     image_url = client.get(f"/v1/renders/{render_id}").json()["image_url"]
     image_path = image_url.removeprefix(settings.image_base_url.rstrip("/"))
 
@@ -418,6 +432,7 @@ def test_deleting_an_import_removes_everything_made_from_it(
         "user_books": 1,
         "position_requests": 1,
         "moments": 1,
+        "events": 1,
         "renders": 1,
     }
     assert len(stored_files(tmp_path)) == 2  # the EPUB and the image

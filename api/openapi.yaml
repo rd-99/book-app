@@ -574,6 +574,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/events:
+    post:
+      tags:
+      - events
+      summary: Create Event
+      description: 'Record something the server can''t see for itself, such as a Moment opened offline.
+
+        Sending the same event again is fine: it counts once.'
+      operationId: createEvent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventRequest'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/push-tokens:
     post:
       tags:
@@ -806,6 +836,55 @@ components:
       required:
       - detail
       title: ErrorOut
+    EventName:
+      type: string
+      enum:
+      - moment_opened_offline
+      title: EventName
+    EventProps:
+      properties:
+        book_id:
+          type: string
+          pattern: ^bk_[0-9a-z]+$
+          title: Book Id
+          description: The book, e.g. bk_7f3k9q2m4x
+        seq:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Seq
+          description: The Moment's position in the book
+      additionalProperties: false
+      type: object
+      required:
+      - book_id
+      - seq
+      title: EventProps
+      description: 'Which Moment it was. IDs and positions only: never text.'
+    EventRequest:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Made by the app when it happens, and kept when sent again
+        name:
+          $ref: '#/components/schemas/EventName'
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+          description: When it happened, by the phone's clock, which can be long before it's sent
+        props:
+          $ref: '#/components/schemas/EventProps'
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - occurred_at
+      - props
+      title: EventRequest
     HTTPValidationError:
       properties:
         detail:

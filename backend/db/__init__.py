@@ -3,6 +3,7 @@
 from db.base import Base
 from db.catalog import Book, BookStatus, Chapter, Ownership, PageMap, Paragraph
 from db.engine import create_engine, create_session_factory, ping
+from db.events import Event, EventName
 from db.library import LOCAL_READER_ID, User, UserBook
 from db.model_calls import ModelCall, Step
 from db.moments import Moment, MomentRender
@@ -18,6 +19,8 @@ __all__ = [
     "Book",
     "BookStatus",
     "Chapter",
+    "Event",
+    "EventName",
     "LiveActivityToken",
     "ModelCall",
     "Moment",

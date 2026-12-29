@@ -8,8 +8,10 @@ import asyncio
 import json
 import re
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import httpx2
 import pytest
@@ -26,6 +28,8 @@ from app.routers.renders import RenderOut
 from app.settings import Environment, Settings
 from db import (
     LOCAL_READER_ID,
+    Event,
+    EventName,
     LiveActivityToken,
     Paragraph,
     PushToken,
@@ -374,6 +378,86 @@ def test_a_report_that_makes_no_sense_isnt_stored(
         refused = client.post("/v1/reports", json={"render_id": render_id, **body})
         assert refused.status_code == 422, body
     assert asyncio.run(_reports(settings, render_id)) == set()
+
+
+# Things only the app can see (PRODUCT.md §12 "API surface": Events, §13 "Metrics").
+
+EVENT_ID = "7d3f1c52-9a0e-4b6d-8c1f-2e5a90b7d364"
+OPENED_AT = datetime(2026, 12, 28, 21, 15, tzinfo=UTC)
+
+
+def opened_offline(book_id: str, **changes: object) -> dict[str, object]:
+    return {
+        "id": EVENT_ID,
+        "name": "moment_opened_offline",
+        "occurred_at": "2026-12-28T21:15:00Z",
+        "props": {"book_id": book_id, "seq": 15},
+        **changes,
+    }
+
+
+async def _events(settings: Settings, book_id: str) -> list[Event]:
+    engine = db.create_engine(settings.database_url.get_secret_value())
+    try:
+        async with db.create_session_factory(engine)() as session:
+            rows = await session.scalars(select(Event).where(Event.book_id == book_id))
+            return list(rows)
+    finally:
+        await engine.dispose()
+
+
+def test_an_event_is_stored_once_with_when_it_happened(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    assert [name.value for name in EventName] == ["moment_opened_offline"]
+    # The app sends one again if the answer was lost. Swift writes its UUIDs in capitals.
+    for event_id in (EVENT_ID, EVENT_ID, EVENT_ID.upper()):
+        sent = client.post("/v1/events", json=opened_offline(book_id, id=event_id))
+        assert (sent.status_code, sent.content) == (204, b"")
+
+    [event] = asyncio.run(_events(settings, book_id))
+    assert (event.user_id, event.name) == (LOCAL_READER_ID, EventName.MOMENT_OPENED_OFFLINE)
+    assert (event.book_id, event.seq) == (book_id, 15)
+    assert event.occurred_at == OPENED_AT
+    assert datetime.now(UTC) - event.received_at < timedelta(minutes=5)  # when it arrived
+
+    # Opening the same Moment again is another event, even at the same time.
+    again = opened_offline(book_id, id=str(uuid4()))
+    assert client.post("/v1/events", json=again).status_code == 204
+    assert len(asyncio.run(_events(settings, book_id))) == 2
+
+
+def test_an_event_that_makes_no_sense_isnt_stored(
+    client: TestClient, settings: Settings, book_id: str
+) -> None:
+    unknown = client.post("/v1/events", json=opened_offline("bk_nope"))
+    assert (unknown.status_code, unknown.json()) == (404, {"detail": "book not found"})
+
+    place = {"book_id": book_id, "seq": 15}
+    refused: list[dict[str, object]] = [
+        {"name": "moment_opened"},
+        {"name": None},
+        {"id": "first"},
+        {"occurred_at": "2026-12-28T21:15:00"},  # no time zone
+        {"occurred_at": "0001-01-01T00:00:00+14:00"},  # no such time in UTC
+        {"note": "it was lovely"},
+        {"props": {}},
+        {"props": {"book_id": book_id}},
+        {"props": {**place, "seq": 0}},
+        {"props": {**place, "seq": "15"}},
+        {"props": {**place, "seq": 9_999}},  # past the end of the book
+        {"props": {**place, "seq": 2**40}},
+        {"props": {**place, "book_id": "Dracula, chapter 3"}},
+        {"props": {**place, "note": "it was lovely"}},
+    ]
+    for changes in refused:
+        response = client.post("/v1/events", json=opened_offline(book_id, **changes))
+        assert response.status_code == 422, changes
+    for field in ("id", "name", "occurred_at", "props"):
+        body = opened_offline(book_id)
+        del body[field]
+        assert client.post("/v1/events", json=body).status_code == 422, field
+    assert asyncio.run(_events(settings, book_id)) == []
 
 
 # Pushes to the reader's phone (PRODUCT.md §12 "Real-time flow on the server", step 4).
