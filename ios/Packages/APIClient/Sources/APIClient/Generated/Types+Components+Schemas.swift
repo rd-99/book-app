@@ -275,6 +275,118 @@ extension Components {
                 case detail
             }
         }
+        /// - Remark: Generated from `#/components/schemas/EventName`.
+        internal enum EventName: String, Codable, Hashable, Sendable, CaseIterable {
+            case momentOpenedOffline = "moment_opened_offline"
+        }
+        /// Which Moment it was. IDs and positions only: never text.
+        ///
+        /// - Remark: Generated from `#/components/schemas/EventProps`.
+        internal struct EventProps: Codable, Hashable, Sendable {
+            /// The book, e.g. bk_7f3k9q2m4x
+            ///
+            /// - Remark: Generated from `#/components/schemas/EventProps/book_id`.
+            internal var bookId: Swift.String
+            /// The Moment's position in the book
+            ///
+            /// - Remark: Generated from `#/components/schemas/EventProps/seq`.
+            internal var seq: Swift.Int
+            /// Creates a new `EventProps`.
+            ///
+            /// - Parameters:
+            ///   - bookId: The book, e.g. bk_7f3k9q2m4x
+            ///   - seq: The Moment's position in the book
+            internal init(
+                bookId: Swift.String,
+                seq: Swift.Int
+            ) {
+                self.bookId = bookId
+                self.seq = seq
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case bookId = "book_id"
+                case seq
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.bookId = try container.decode(
+                    Swift.String.self,
+                    forKey: .bookId
+                )
+                self.seq = try container.decode(
+                    Swift.Int.self,
+                    forKey: .seq
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "book_id",
+                    "seq"
+                ])
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/EventRequest`.
+        internal struct EventRequest: Codable, Hashable, Sendable {
+            /// Made by the app when it happens, and kept when sent again
+            ///
+            /// - Remark: Generated from `#/components/schemas/EventRequest/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/EventRequest/name`.
+            internal var name: Components.Schemas.EventName
+            /// When it happened, by the phone's clock, which can be long before it's sent
+            ///
+            /// - Remark: Generated from `#/components/schemas/EventRequest/occurred_at`.
+            internal var occurredAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/EventRequest/props`.
+            internal var props: Components.Schemas.EventProps
+            /// Creates a new `EventRequest`.
+            ///
+            /// - Parameters:
+            ///   - id: Made by the app when it happens, and kept when sent again
+            ///   - name:
+            ///   - occurredAt: When it happened, by the phone's clock, which can be long before it's sent
+            ///   - props:
+            internal init(
+                id: Swift.String,
+                name: Components.Schemas.EventName,
+                occurredAt: Foundation.Date,
+                props: Components.Schemas.EventProps
+            ) {
+                self.id = id
+                self.name = name
+                self.occurredAt = occurredAt
+                self.props = props
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case occurredAt = "occurred_at"
+                case props
+            }
+            internal init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.id = try container.decode(
+                    Swift.String.self,
+                    forKey: .id
+                )
+                self.name = try container.decode(
+                    Components.Schemas.EventName.self,
+                    forKey: .name
+                )
+                self.occurredAt = try container.decode(
+                    Foundation.Date.self,
+                    forKey: .occurredAt
+                )
+                self.props = try container.decode(
+                    Components.Schemas.EventProps.self,
+                    forKey: .props
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "id",
+                    "name",
+                    "occurred_at",
+                    "props"
+                ])
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/HTTPValidationError`.
         internal struct HTTPValidationError: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/HTTPValidationError/detail`.

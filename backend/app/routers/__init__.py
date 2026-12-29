@@ -2,6 +2,7 @@
 
 from app.routers import (
     catalog,
+    events,
     health,
     images,
     imports,
@@ -16,6 +17,7 @@ from app.routers import (
 
 __all__ = [
     "catalog",
+    "events",
     "health",
     "images",
     "imports",

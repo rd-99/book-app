@@ -142,6 +142,14 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/reports`.
     /// - Remark: Generated from `#/paths//v1/reports/post(createReport)`.
     func createReport(_ input: Operations.CreateReport.Input) async throws -> Operations.CreateReport.Output
+    /// Create Event
+    ///
+    /// Record something the server can't see for itself, such as a Moment opened offline.
+    /// Sending the same event again is fine: it counts once.
+    ///
+    /// - Remark: HTTP `POST /v1/events`.
+    /// - Remark: Generated from `#/paths//v1/events/post(createEvent)`.
+    func createEvent(_ input: Operations.CreateEvent.Input) async throws -> Operations.CreateEvent.Output
     /// Save Push Token
     ///
     /// Send the reader's notifications to this phone. Sending the same token again is fine.
@@ -419,6 +427,22 @@ extension APIProtocol {
         body: Operations.CreateReport.Input.Body
     ) async throws -> Operations.CreateReport.Output {
         try await createReport(Operations.CreateReport.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Create Event
+    ///
+    /// Record something the server can't see for itself, such as a Moment opened offline.
+    /// Sending the same event again is fine: it counts once.
+    ///
+    /// - Remark: HTTP `POST /v1/events`.
+    /// - Remark: Generated from `#/paths//v1/events/post(createEvent)`.
+    internal func createEvent(
+        headers: Operations.CreateEvent.Input.Headers = .init(),
+        body: Operations.CreateEvent.Input.Body
+    ) async throws -> Operations.CreateEvent.Output {
+        try await createEvent(Operations.CreateEvent.Input(
             headers: headers,
             body: body
         ))
