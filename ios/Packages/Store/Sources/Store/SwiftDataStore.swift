@@ -42,7 +42,7 @@ public struct SwiftDataStore: LocalStore {
     }
 
     private static let schema = Schema([
-        CachedBook.self, CachedStyle.self, SavedMoment.self, SavedImage.self, PendingEdit.self,
+        CachedBook.self, CachedStyle.self, SavedMoment.self, SavedImage.self, PendingEdit.self, PendingEvent.self,
     ])
 
     public func books() async throws -> [LibraryBook] { try await writer.value.books() }
@@ -80,6 +80,12 @@ public struct SwiftDataStore: LocalStore {
     public func unsentEdits() async throws -> [UnsentEdit] { try await writer.value.unsentEdits() }
 
     public func settle(_ unsent: UnsentEdit) async throws { try await writer.value.settle(unsent) }
+
+    public func save(_ event: AppEvent) async throws { try await writer.value.save(event) }
+
+    public func unsentEvents() async throws -> [AppEvent] { try await writer.value.unsentEvents() }
+
+    public func settle(_ event: AppEvent) async throws { try await writer.value.settle(event) }
 
     /// How many images are kept.
     public func imageCount() async throws -> Int { try await writer.value.imageCount() }

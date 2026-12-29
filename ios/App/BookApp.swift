@@ -34,7 +34,7 @@ struct BookApp: App {
     /// `-emptyCache` forgets it.
     private let store: SwiftDataStore
     private let images: CachingImageService
-    /// Sends what the reader changed, once there's a connection.
+    /// Sends what the reader changed and what only the app saw, once there's a connection.
     private let sender: EditSender
     private let connectivity: any ConnectivityService
 
@@ -107,7 +107,7 @@ struct BookApp: App {
             renders: renders, store: store, images: images, settings: settings, push: push,
             activities: ActivityKitService(tokens: backend))
         pushTokens = PushTokens(service: backend, push: push)
-        sender = EditSender(store: store, library: library, moments: moments)
+        sender = EditSender(store: store, library: library, moments: moments, events: server ?? backend)
         delegate.inbox = inbox
         delegate.pushTokens = pushTokens
         if let count = MockMoments.count(in: arguments) {
