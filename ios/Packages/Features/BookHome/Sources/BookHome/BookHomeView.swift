@@ -8,7 +8,9 @@ import SwiftUI
 public struct BookHomeView: View {
     @Environment(\.catalogService) private var catalogService
     @Environment(\.libraryService) private var libraryService
+    @Environment(\.momentService) private var momentService
     @Environment(\.localStore) private var store
+    @Environment(\.isOnline) private var isOnline
     @State private var model: BookHomeModel
     private let capture: () -> Void
 
@@ -33,6 +35,7 @@ public struct BookHomeView: View {
                 }
             }
             .task { await model.load(from: catalogService, and: libraryService, cachedIn: store) }
+            .task(id: isOnline) { if isOnline { await model.refreshMoments(from: momentService, into: store) } }
     }
 
     @ViewBuilder private var content: some View {

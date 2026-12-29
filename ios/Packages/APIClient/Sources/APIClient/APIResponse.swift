@@ -29,6 +29,10 @@ package enum APIResponse {
         try Render(try decode(Components.Schemas.RenderOut.self, from: json))
     }
 
+    package static func moments(_ json: Data) throws -> [ServerMoment] {
+        try decode(Components.Schemas.MomentsOut.self, from: json).moments.map(ServerMoment.init)
+    }
+
     static func decode<Response: Decodable>(_ type: Response.Type, from json: Data) throws -> Response {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in

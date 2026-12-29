@@ -102,11 +102,47 @@ extension RenderStatus {
         case .queued: self = .queued
         case .running: self = .running
         case .failed: self = .failed
-        case .done:
-            guard let url = imageURL.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme) else {
-                throw ServiceError.unexpected
-            }
-            self = .done(imageURL: url)
+        case .done: self = .done(imageURL: try URL(ofImage: imageURL))
         }
+    }
+}
+
+extension ServerMoment {
+    /// Throws `ServiceError.unexpected` for an image with no usable address.
+    init(_ response: Components.Schemas.MomentOut) throws {
+        self.init(
+            id: ServerMomentID(response.id),
+            bookID: BookID(response.bookId),
+            place: Place(
+                seq: response.seq,
+                label: response.label,
+                chapter: Chapter(response.chapter),
+                page: response.page
+            ),
+            isFavorite: response.favorite,
+            shownRenderID: RenderID(response.shownRenderId),
+            images: try response.images.map { image in
+                let url = try URL(ofImage: image.imageUrl)
+                let render = Render(
+                    id: RenderID(image.renderId),
+                    bookID: BookID(response.bookId),
+                    seq: response.seq,
+                    styleID: StyleID(image.styleId),
+                    tweak: image.tweak,
+                    variant: image.variant,
+                    status: .done(imageURL: url)
+                )
+                return Image(render: render, url: url, drawnAt: image.drawnAt)
+            }
+        )
+    }
+}
+
+extension URL {
+    fileprivate init(ofImage address: String?) throws {
+        guard let url = address.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme) else {
+            throw ServiceError.unexpected
+        }
+        self = url
     }
 }

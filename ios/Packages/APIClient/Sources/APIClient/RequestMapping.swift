@@ -62,6 +62,17 @@ extension Components.Schemas.RenderRequest {
     }
 }
 
+// Each changes one thing, like a library book's.
+extension Components.Schemas.MomentUpdate {
+    init(favorite isFavorite: Bool) {
+        self.init(favorite: isFavorite, shownRenderId: nil)
+    }
+
+    init(shown renderID: RenderID) {
+        self.init(favorite: nil, shownRenderId: renderID.rawValue)
+    }
+}
+
 extension Components.Schemas.ReportRequest {
     init(_ id: RenderID, because reason: ReportReason) {
         self.init(renderId: id.rawValue, reason: .init(reason))

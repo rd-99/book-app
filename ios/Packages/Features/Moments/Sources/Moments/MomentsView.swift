@@ -1,6 +1,7 @@
 import Core
 import DesignSystem
 import ImageLoading
+import MockBackend
 import Store
 import SwiftData
 import SwiftUI
@@ -10,10 +11,15 @@ import SwiftUI
 public struct MomentsView: View {
     @Query private var moments: [SavedMoment]
     @Environment(\.localStore) private var store
+    @Environment(\.momentService) private var momentService
+    @Environment(\.isOnline) private var isOnline
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model = MomentsModel()
 
+    private let bookID: BookID
+
     public init(bookID: BookID) {
+        self.bookID = bookID
         let id = bookID.rawValue
         _moments = Query(filter: #Predicate { $0.bookID == id }, sort: \.seq)
     }
@@ -50,6 +56,7 @@ public struct MomentsView: View {
         .navigationTitle("Moments")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: model.favoritesChanged)
+        .task(id: isOnline) { if isOnline { await model.refresh(bookID, from: momentService, into: store) } }
     }
 
     /// One column at the largest text sizes, where a caption needs the width.

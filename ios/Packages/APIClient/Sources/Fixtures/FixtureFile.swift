@@ -27,6 +27,10 @@ package enum FixtureFile: String, CaseIterable, Sendable {
     case renderRunning = "render-running"
     case renderDone = "render-done"
     case renderFailed = "render-failed"
+    /// Two places in a book: one image of the first, three of the second.
+    case moments
+    /// The reply to making the second a favorite and choosing which image stands for it.
+    case momentChanged = "moment-changed"
 
     package var json: Data {
         do {

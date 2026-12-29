@@ -67,6 +67,12 @@ public struct SwiftDataStore: LocalStore {
         try await writer.value.save(render, at: place)
     }
 
+    public func replaceMoments(of bookID: BookID, with moments: [ServerMoment], askedAt: Date) async throws {
+        try await writer.value.replaceMoments(of: bookID, with: moments, askedAt: askedAt)
+    }
+
+    public func serverID(of id: MomentID) async throws -> ServerMomentID? { try await writer.value.serverID(of: id) }
+
     public func hasImage(_ id: RenderID) async throws -> Bool { try await writer.value.hasImage(id) }
 
     public func apply(_ edit: ReaderEdit) async throws { try await writer.value.apply(edit) }
@@ -77,6 +83,9 @@ public struct SwiftDataStore: LocalStore {
 
     /// How many images are kept.
     public func imageCount() async throws -> Int { try await writer.value.imageCount() }
+
+    /// The Moments in every book, for the mock.
+    public func moments() async throws -> [ServerMoment] { try await writer.value.moments() }
 
     public func wipe() async throws { try await writer.value.wipe() }
 }

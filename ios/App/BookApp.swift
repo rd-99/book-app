@@ -28,6 +28,7 @@ struct BookApp: App {
     private let locate: any LocateService
     private let renders: any RenderService
     private let reports: any ReportService
+    private let moments: any MomentService
 
     /// What the reader has seen before. A first run has none, however often it's repeated, and
     /// `-emptyCache` forgets it.
@@ -80,7 +81,8 @@ struct BookApp: App {
                 MockMemory(
                     library: (try? await store.books()) ?? [],
                     styles: (try? await store.customStyles()) ?? [],
-                    imagesDrawn: (try? await store.imageCount()) ?? 0
+                    imagesDrawn: (try? await store.imageCount()) ?? 0,
+                    moments: (try? await store.moments()) ?? []
                 )
             })
         self.backend = backend
@@ -95,6 +97,8 @@ struct BookApp: App {
         let renders: any RenderService = server ?? backend
         self.renders = renders
         reports = server ?? backend
+        let moments: any MomentService = server ?? backend
+        self.moments = moments
         let inbox = LinkInbox()
         self.inbox = inbox
         AppDependencyManager.shared.add(dependency: inbox)
@@ -103,7 +107,7 @@ struct BookApp: App {
             renders: renders, store: store, images: images, settings: settings, push: push,
             activities: ActivityKitService(tokens: backend))
         pushTokens = PushTokens(service: backend, push: push)
-        sender = EditSender(store: store, library: library, moments: backend)
+        sender = EditSender(store: store, library: library, moments: moments)
         delegate.inbox = inbox
         delegate.pushTokens = pushTokens
         if let count = MockMoments.count(in: arguments) {
@@ -152,6 +156,7 @@ struct BookApp: App {
             .environment(\.locateService, locate)
             .environment(\.renderService, renders)
             .environment(\.reportService, reports)
+            .environment(\.momentService, moments)
             .environment(\.connectivityService, connectivity)
             .mockBackend(backend)
     }

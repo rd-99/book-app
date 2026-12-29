@@ -39,7 +39,8 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
     /// and a Tweak all visibly change the image.
     private var pictures: [RenderID: Int] = [:]
 
-    /// - Parameter recall: What it had when the app last ran. Asked for once, before the first answer.
+    /// - Parameter recall: What it had when the app last ran. Asked for once, before the first answer, and again for
+    ///   the Moments each time.
     public init(
         configuration: MockConfiguration = MockConfiguration(),
         now: @escaping @Sendable () -> Date = Date.init,
@@ -250,12 +251,19 @@ public actor MockBackend: CatalogService, LibraryService, ImportService, LocateS
 
     // MARK: MomentService
 
-    /// Moments are only kept on the phone until the server has them, so there's nothing to change.
-    public func setFavorite(_ id: MomentID, to isFavorite: Bool) async throws {
+    /// The mock keeps no Moments of its own: it has the ones the app has now. With nothing to recall
+    /// it doesn't know the book, because an empty list would clear the ones a preview shows.
+    public func moments(of bookID: BookID) async throws -> [ServerMoment] {
+        try await answer(.moments)
+        guard let recall else { throw ServiceError.notFound }
+        return await recall().moments.filter { $0.bookID == bookID }
+    }
+
+    public func setFavorite(_ id: ServerMomentID, to isFavorite: Bool) async throws {
         try await answer(.setFavorite)
     }
 
-    public func setShownImage(of id: MomentID, to renderID: RenderID) async throws {
+    public func setShownImage(of id: ServerMomentID, to renderID: RenderID) async throws {
         try await answer(.setShownImage)
     }
 
