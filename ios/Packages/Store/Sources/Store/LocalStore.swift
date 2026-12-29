@@ -1,4 +1,5 @@
 import Core
+import Foundation
 
 /// The phone's copy of what the server has, and the reader's changes on their way there. The server
 /// stays the source of truth: its books replace these, except for what it hasn't been sent yet.
@@ -22,6 +23,12 @@ public protocol LocalStore: Sendable {
 
     /// Keeps a finished image as part of the Moment at its place. One that isn't done is ignored.
     func save(_ render: Render, at place: Place) async throws
+    /// Takes the server's Moments of a book: adds what's new, and removes what the server doesn't
+    /// have. Keeps the reader's unsent changes, what they chose before the server kept Moments, which
+    /// is then sent, and any image kept since `askedAt`, which the answer may be too old to have.
+    func replaceMoments(of bookID: BookID, with moments: [ServerMoment], askedAt: Date) async throws
+    /// The server's id for a Moment, once it's been read.
+    func serverID(of id: MomentID) async throws -> ServerMomentID?
     /// Whether this image is kept.
     func hasImage(_ id: RenderID) async throws -> Bool
 
@@ -35,4 +42,12 @@ public protocol LocalStore: Sendable {
 
     /// Forgets everything.
     func wipe() async throws
+}
+
+extension LocalStore {
+    /// Brings a book's Moments up to date with the server's.
+    public func refreshMoments(of bookID: BookID, from service: any MomentService) async throws {
+        let askedAt = Date.now
+        try await replaceMoments(of: bookID, with: service.moments(of: bookID), askedAt: askedAt)
+    }
 }

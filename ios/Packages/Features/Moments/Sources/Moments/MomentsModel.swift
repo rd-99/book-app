@@ -7,6 +7,12 @@ import Store
     /// Goes up with each favorite added or removed, for the haptic.
     private(set) var favoritesChanged = 0
 
+    /// Takes the server's Moments into the store, which this screen shows. If that fails, what the
+    /// phone has stays.
+    func refresh(_ bookID: BookID, from service: any MomentService, into store: any LocalStore) async {
+        try? await store.refreshMoments(of: bookID, from: service)
+    }
+
     func toggleFavorite(_ moment: SavedMoment, in store: any LocalStore) async {
         guard (try? await store.apply(.favorite(moment.momentID, !moment.isFavorite))) != nil else { return }
         favoritesChanged += 1

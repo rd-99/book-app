@@ -40,8 +40,9 @@ import SwiftData
         switch Kind(rawValue: kind) {
         case .progress: value.flatMap(Int.init).map { .progress(BookID(subject), seq: $0, label: label ?? "") }
         case .style: .style(BookID(subject), value.map { StyleID($0) })
-        case .favorite: .favorite(MomentID(rawValue: subject), value == "true")
-        case .shownImage: value.map { .shownImage(MomentID(rawValue: subject), RenderID($0)) }
+        case .favorite: MomentID(rawValue: subject).map { .favorite($0, value == "true") }
+        case .shownImage:
+            if let id = MomentID(rawValue: subject), let value { .shownImage(id, RenderID(value)) } else { nil }
         case nil: nil
         }
     }

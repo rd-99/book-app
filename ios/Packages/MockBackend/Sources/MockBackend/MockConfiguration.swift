@@ -121,7 +121,7 @@ public struct MockConfiguration: Sendable {
     public enum Operation: String, CaseIterable, Sendable {
         case search, details, books, add, setProgress, setStyle, importBook, locate
         case customStyles, createStyle
-        case createRender, render, renderEvents, regenerate, report, setFavorite, setShownImage
+        case createRender, render, renderEvents, regenerate, report, moments, setFavorite, setShownImage
         case sendPushToken, sendLiveActivityToken
     }
 }

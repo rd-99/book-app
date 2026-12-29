@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import APIClient
 @testable import Fixtures
 
@@ -37,6 +38,10 @@ struct FixtureContractTests {
             try roundTrip(json, Components.Schemas.LocateOut.self)
         case .renderQueued, .renderRunning, .renderDone, .renderFailed:
             try roundTrip(json, Components.Schemas.RenderOut.self)
+        case .moments:
+            try roundTrip(json, Components.Schemas.MomentsOut.self)
+        case .momentChanged:
+            try roundTrip(json, Components.Schemas.MomentOut.self)
         }
     }
 

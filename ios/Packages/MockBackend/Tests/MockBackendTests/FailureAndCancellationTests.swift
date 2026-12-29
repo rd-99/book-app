@@ -59,9 +59,10 @@ struct FailureAndCancellationTests {
         case .renderEvents: for try await _ in mock.events(for: RenderID("rnd_missing")) {}
         case .regenerate: _ = try await mock.regenerate(RenderID("rnd_missing"))
         case .report: try await mock.report(RenderID("rnd_missing"), because: .spoiler)
-        case .setFavorite: try await mock.setFavorite(MomentID(bookID: dracula.id, seq: 1), to: true)
+        case .moments: _ = try await mock.moments(of: dracula.id)
+        case .setFavorite: try await mock.setFavorite(ServerMomentID("mo_missing"), to: true)
         case .setShownImage:
-            try await mock.setShownImage(of: MomentID(bookID: dracula.id, seq: 1), to: RenderID("rnd_missing"))
+            try await mock.setShownImage(of: ServerMomentID("mo_missing"), to: RenderID("rnd_missing"))
         case .sendPushToken: try await mock.sendPushToken("a1b2")
         case .sendLiveActivityToken: try await mock.sendLiveActivityToken("a1b2", for: RenderID("rnd_missing"))
         }

@@ -8,10 +8,15 @@ public struct MockMemory: Sendable {
     public var styles: [ArtStyle]
     /// How many images there are already, so that the next one shows a different scene.
     public var imagesDrawn: Int
+    /// The reader's Moments in every book.
+    public var moments: [ServerMoment]
 
-    public init(library: [LibraryBook] = [], styles: [ArtStyle] = [], imagesDrawn: Int = 0) {
+    public init(
+        library: [LibraryBook] = [], styles: [ArtStyle] = [], imagesDrawn: Int = 0, moments: [ServerMoment] = []
+    ) {
         self.library = library
         self.styles = styles
         self.imagesDrawn = imagesDrawn
+        self.moments = moments
     }
 }

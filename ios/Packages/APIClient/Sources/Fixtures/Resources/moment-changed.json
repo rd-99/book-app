@@ -1,0 +1,40 @@
+{
+  "id": "mo_va992pqmyy",
+  "book_id": "bk_14j9sbcze1",
+  "seq": 48,
+  "label": "V. Letters, Lucy and Mina · p. 10",
+  "chapter": {
+    "id": "c3",
+    "order": 3,
+    "title": "V. Letters, Lucy and Mina"
+  },
+  "page": "10",
+  "favorite": true,
+  "shown_render_id": "rn_nr1934mpne",
+  "images": [
+    {
+      "render_id": "rn_sre59h4y7j",
+      "style_id": "st_anime",
+      "tweak": null,
+      "variant": 0,
+      "image_url": "http://localhost:8000/img/renders/d3ec24fed3e5f2731bacd07f45ea19fa89ec1c0ee0978c059fa34bed384f07c1.png",
+      "drawn_at": "2026-12-28T15:41:03.201557Z"
+    },
+    {
+      "render_id": "rn_nr1934mpne",
+      "style_id": "st_anime",
+      "tweak": "make it night",
+      "variant": 0,
+      "image_url": "http://localhost:8000/img/renders/41e4c424b39edf49e0ff7803d87859ba3d7ddc31b61849e1807f4220f0966131.png",
+      "drawn_at": "2026-12-28T15:41:03.759252Z"
+    },
+    {
+      "render_id": "rn_xhtfb0c351",
+      "style_id": "st_anime",
+      "tweak": null,
+      "variant": 1,
+      "image_url": "http://localhost:8000/img/renders/a0b06049e264ed716992e42603e518149bd5ccac639672e1be5b8daa85f44a91.png",
+      "drawn_at": "2026-12-28T15:41:04.309892Z"
+    }
+  ]
+}

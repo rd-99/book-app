@@ -51,9 +51,20 @@ public actor EditSender {
         switch edit {
         case .progress(let bookID, let seq, _): return try await library.setProgress(of: bookID, to: seq)
         case .style(let bookID, let styleID): return try await library.setStyle(of: bookID, to: styleID)
-        case .favorite(let momentID, let isFavorite): try await moments.setFavorite(momentID, to: isFavorite)
-        case .shownImage(let momentID, let renderID): try await moments.setShownImage(of: momentID, to: renderID)
+        case .favorite(let momentID, let isFavorite):
+            try await moments.setFavorite(serverID(of: momentID), to: isFavorite)
+        case .shownImage(let momentID, let renderID):
+            try await moments.setShownImage(of: serverID(of: momentID), to: renderID)
         }
         return nil
+    }
+
+    /// Asks the server for the book's Moments if the phone hasn't seen this one's id yet, as when its
+    /// first image was only just drawn.
+    private func serverID(of id: MomentID) async throws -> ServerMomentID {
+        if let known = try await store.serverID(of: id) { return known }
+        try await store.refreshMoments(of: id.bookID, from: moments)
+        guard let found = try await store.serverID(of: id) else { throw ServiceError.notFound }
+        return found
     }
 }

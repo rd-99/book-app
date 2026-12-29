@@ -35,6 +35,12 @@ import Store
             if !hasContent { content = .failed(error.localizedDescription) }
         }
     }
+
+    /// Takes the server's Moments into the store, which the screen shows. If that fails, what the
+    /// phone has stays.
+    func refreshMoments(from service: any MomentService, into store: any LocalStore) async {
+        try? await store.refreshMoments(of: bookID, from: service)
+    }
 }
 
 struct BookHomeContent: Equatable {

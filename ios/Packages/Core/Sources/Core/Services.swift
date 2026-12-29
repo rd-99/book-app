@@ -54,9 +54,11 @@ public protocol RenderService: Sendable {
 }
 
 public protocol MomentService: Sendable {
-    func setFavorite(_ id: MomentID, to isFavorite: Bool) async throws
+    /// The places in a book the reader has finished images of, in the order of the story.
+    func moments(of bookID: BookID) async throws -> [ServerMoment]
+    func setFavorite(_ id: ServerMomentID, to isFavorite: Bool) async throws
     /// Sets which of the Moment's images stands for it.
-    func setShownImage(of id: MomentID, to renderID: RenderID) async throws
+    func setShownImage(of id: ServerMomentID, to renderID: RenderID) async throws
 }
 
 public protocol ReportService: Sendable {

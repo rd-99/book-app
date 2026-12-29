@@ -140,21 +140,131 @@ actor StoreWriter {
         try modelContext.fetchCount(FetchDescriptor<SavedImage>())
     }
 
+    func moments() throws -> [ServerMoment] {
+        try modelContext.fetch(FetchDescriptor<SavedMoment>(sortBy: [SortDescriptor(\.seq)])).map(\.serverMoment)
+    }
+
+    func serverID(of id: MomentID) throws -> ServerMomentID? {
+        try savedMoment(id)?.serverID.map { ServerMomentID($0) }
+    }
+
     private func savedMoment(_ id: MomentID) throws -> SavedMoment? {
         let id = id.rawValue
         return try modelContext.fetch(FetchDescriptor<SavedMoment>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    // MARK: The server's Moments
+
+    func replaceMoments(of bookID: BookID, with latest: [ServerMoment], askedAt: Date) throws {
+        let id = bookID.rawValue
+        let kept = try modelContext.fetch(FetchDescriptor<SavedMoment>(predicate: #Predicate { $0.bookID == id }))
+        let keptByID = Dictionary(kept.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for moment in latest {
+            if let existing = keptByID[moment.momentID.rawValue] {
+                try update(existing, from: moment, askedAt: askedAt)
+            } else if let image = moment.images.first(where: { $0.render.id == moment.shownRenderID }) {
+                let added = SavedMoment(moment, showing: image)
+                modelContext.insert(added)
+                for image in moment.images { add(image, to: added) }
+                added.lastDrawnAt = moment.images.map(\.drawnAt).max() ?? image.drawnAt
+            }
+        }
+        let latestIDs = Set(latest.map(\.momentID.rawValue))
+        for moment in kept where !latestIDs.contains(moment.id) { try removeOldImages(of: moment, askedAt: askedAt) }
+        try modelContext.save()
+    }
+
+    /// Unchanged values aren't set, so the lists showing them don't redraw.
+    private func update(_ moment: SavedMoment, from latest: ServerMoment, askedAt: Date) throws {
+        // What the reader chose before the server kept Moments never reached it, so theirs wins.
+        let isNewToServer = moment.serverID != latest.id.rawValue
+        let wasJustSent = moment.sentAt.map { $0 > askedAt } ?? false
+        moment.set(\.serverID, to: latest.id.rawValue)
+        moment.set(\.label, to: latest.place.label)
+        moment.set(\.page, to: latest.place.page)
+        moment.set(\.chapterID, to: latest.place.chapter.id.rawValue)
+        moment.set(\.chapterOrder, to: latest.place.chapter.order)
+        moment.set(\.chapterTitle, to: latest.place.chapter.title)
+
+        let images = updateImages(of: moment, from: latest, askedAt: askedAt)
+        moment.set(\.lastDrawnAt, to: images.map(\.drawnAt).max() ?? moment.lastDrawnAt)
+
+        let unsentFavorite = try pendingEdit(PendingEdit.Kind.favorite.key(for: moment.id))
+        if unsentFavorite == nil, !wasJustSent, moment.isFavorite != latest.isFavorite {
+            if isNewToServer, moment.isFavorite {
+                try keepToSend(.favorite(moment.momentID, true))
+            } else {
+                moment.isFavorite = latest.isFavorite
+            }
+        }
+
+        let unsentImage = try pendingEdit(PendingEdit.Kind.shownImage.key(for: moment.id))
+        let own = images.first { $0.id == moment.shownRenderID }
+        if own == nil, let unsentImage { modelContext.delete(unsentImage) }
+        let keepsOwn = own != nil && (unsentImage != nil || wasJustSent || isNewToServer)
+        if keepsOwn, unsentImage == nil, !wasJustSent, moment.shownRenderID != latest.shownRenderID.rawValue {
+            try keepToSend(.shownImage(moment.momentID, moment.shownRender))
+        }
+        if let shown = keepsOwn ? own : images.first(where: { $0.id == latest.shownRenderID.rawValue }) {
+            moment.set(\.shownRenderID, to: shown.id)
+            moment.set(\.shownImageURL, to: shown.url)
+        }
+    }
+
+    /// Returns the images the Moment has after: the server's, and any kept since it was asked.
+    private func updateImages(of moment: SavedMoment, from latest: ServerMoment, askedAt: Date) -> [SavedImage] {
+        let kept = Dictionary(moment.images.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var images = latest.images.map { image in
+            guard let existing = kept[image.render.id.rawValue] else { return add(image, to: moment) }
+            if existing.url != image.url { existing.url = image.url }
+            if existing.drawnAt != image.drawnAt { existing.drawnAt = image.drawnAt }
+            return existing
+        }
+        let latestIDs = Set(images.map(\.id))
+        for image in kept.values where !latestIDs.contains(image.id) {
+            if image.drawnAt > askedAt { images.append(image) } else { modelContext.delete(image) }
+        }
+        return images
+    }
+
+    @discardableResult private func add(_ image: ServerMoment.Image, to moment: SavedMoment) -> SavedImage {
+        let added = SavedImage(image.render, url: image.url, drawnAt: image.drawnAt)
+        modelContext.insert(added)
+        added.moment = moment
+        return added
+    }
+
+    /// For a Moment that isn't in the server's answer: removes it, unless it has an image from since.
+    private func removeOldImages(of moment: SavedMoment, askedAt: Date) throws {
+        let recent = moment.images.filter { $0.drawnAt > askedAt }
+        guard let first = recent.min(by: { $0.drawnAt < $1.drawnAt }) else {
+            for kind in [PendingEdit.Kind.favorite, .shownImage] {
+                if let edit = try pendingEdit(kind.key(for: moment.id)) { modelContext.delete(edit) }
+            }
+            modelContext.delete(moment)
+            return
+        }
+        for image in moment.images where image.drawnAt <= askedAt { modelContext.delete(image) }
+        if !recent.contains(where: { $0.id == moment.shownRenderID }) {
+            moment.shownRenderID = first.id
+            moment.shownImageURL = first.url
+        }
     }
 
     // MARK: The reader's changes
 
     func apply(_ edit: ReaderEdit) throws {
         guard try change(edit) else { return }
+        try keepToSend(edit)
+        try modelContext.save()
+    }
+
+    private func keepToSend(_ edit: ReaderEdit) throws {
         if let earlier = try pendingEdit(PendingEdit.Fields(edit).key) {
             earlier.replace(with: edit)
         } else {
             modelContext.insert(PendingEdit(edit))
         }
-        try modelContext.save()
     }
 
     /// Returns whether anything changed.
@@ -191,6 +301,10 @@ actor StoreWriter {
         guard let row = try pendingEdit(PendingEdit.Fields(unsent.edit).key), row.revision == unsent.revision
         else { return }
         modelContext.delete(row)
+        switch unsent.edit {
+        case .favorite(let id, _), .shownImage(let id, _): try savedMoment(id)?.sentAt = .now
+        case .progress, .style: break
+        }
         try modelContext.save()
     }
 
@@ -207,5 +321,11 @@ actor StoreWriter {
         try modelContext.delete(model: CachedStyle.self)
         try modelContext.delete(model: PendingEdit.self)
         try modelContext.save()
+    }
+}
+
+extension SavedMoment {
+    fileprivate func set<Value: Equatable>(_ field: ReferenceWritableKeyPath<SavedMoment, Value>, to value: Value) {
+        if self[keyPath: field] != value { self[keyPath: field] = value }
     }
 }

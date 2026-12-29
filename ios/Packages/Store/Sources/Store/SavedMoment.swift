@@ -8,6 +8,10 @@ import SwiftData
     #Index<SavedMoment>([\.bookID, \.seq], [\.bookID, \.lastDrawnAt])
 
     @Attribute(.unique) public internal(set) var id: String
+    /// The server's id for it. Nil until the server's Moments have been read with it among them.
+    var serverID: String?
+    /// When a change to it last reached the server, so that a list asked for earlier can't undo it.
+    var sentAt: Date?
     public internal(set) var bookID: String
     /// The last paragraph read at this place, so Moments sort in the order of the story.
     public internal(set) var seq: Int
@@ -40,12 +44,20 @@ import SwiftData
         shownImageURL = url
     }
 
+    /// One the server has and the phone doesn't yet. Its images are added on their own.
+    convenience init(_ moment: ServerMoment, showing image: ServerMoment.Image) {
+        self.init(
+            at: moment.place, in: moment.bookID, showing: image.render.id, at: image.url, drawnAt: image.drawnAt)
+        serverID = moment.id.rawValue
+        isFavorite = moment.isFavorite
+    }
+
     /// The images, oldest first.
     public var renders: [Render] {
         images.sorted { $0.drawnAt < $1.drawnAt }.map(\.render)
     }
 
-    public var momentID: MomentID { MomentID(rawValue: id) }
+    public var momentID: MomentID { MomentID(bookID: BookID(bookID), seq: seq) }
 
     /// The image that stands for it.
     public var shownRender: RenderID { RenderID(shownRenderID) }
@@ -61,5 +73,15 @@ import SwiftData
 
     public var place: Place {
         Place(seq: seq, label: label, chapter: chapter, page: page)
+    }
+
+    /// As the server would give it, for the mock.
+    var serverMoment: ServerMoment {
+        ServerMoment(
+            id: ServerMomentID(serverID ?? id), bookID: BookID(bookID), place: place, isFavorite: isFavorite,
+            shownRenderID: shownRender,
+            images: images.sorted { $0.drawnAt < $1.drawnAt }.map {
+                ServerMoment.Image(render: $0.render, url: $0.url, drawnAt: $0.drawnAt)
+            })
     }
 }
